@@ -1,0 +1,591 @@
+{
+  "verification": [
+    {
+      "quantity": "T(r)",
+      "fe_max": 300.0,
+      "ref_max": 300.0,
+      "error": 9.039529160759229e-09,
+      "tolerance": 0.0001,
+      "name": "B1 steady conduction, annulus",
+      "reference": "T = Ta + (Tb-Ta) ln(r/a)/ln(b/a)",
+      "passed": true
+    },
+    {
+      "quantity": "sigma_theta, sigma_r",
+      "fe_max": 149811232.7290887,
+      "ref_max": 149872437.50000003,
+      "error": 0.0013027422635132008,
+      "tolerance": 0.005,
+      "name": "B2 rotating annular disc",
+      "reference": "Timoshenko & Goodier, Sec. 32",
+      "passed": true
+    },
+    {
+      "quantity": "sigma_theta, sigma_r",
+      "fe_max": 213243418.3471885,
+      "ref_max": 213333333.33333334,
+      "error": 0.0007517000583075732,
+      "tolerance": 0.005,
+      "name": "B3 annulus with rim traction",
+      "reference": "Lame, plane stress",
+      "passed": true
+    },
+    {
+      "quantity": "sigma_theta, sigma_r",
+      "fe_max": 138109110.56152672,
+      "ref_max": 138188227.53580612,
+      "error": 0.00172682446224134,
+      "tolerance": 0.005,
+      "name": "B4 thermal stress in a disc",
+      "reference": "Timoshenko & Goodier, Sec. 151",
+      "passed": true
+    },
+    {
+      "quantity": "sigma_theta, sigma_r",
+      "fe_max": 113210092.07258214,
+      "ref_max": 113333333.33333334,
+      "error": 0.0012515079052916169,
+      "tolerance": 0.002,
+      "name": "B5 Lame thick cylinder (plane strain)",
+      "reference": "Timoshenko & Goodier, Sec. 28",
+      "passed": true
+    },
+    {
+      "quantity": "axial reaction / body force",
+      "fe_max": -1.1904376151505858e-08,
+      "ref_max": 0.0,
+      "error": 1.629272543426792e-13,
+      "tolerance": 1e-09,
+      "name": "B6 equilibrium of a free disc",
+      "reference": "sum of axial reactions = 0",
+      "passed": true
+    },
+    {
+      "quantity": "observed order of stress convergence",
+      "fe_max": 1.891176869310272,
+      "ref_max": 2.0,
+      "error": 1.1303637004189682e-07,
+      "tolerance": 0.0001,
+      "name": "B7 mesh convergence rate",
+      "reference": "order >= 1.8 and exact bore displacement (Lame)",
+      "passed": true
+    }
+  ],
+  "design_point": {
+    "geometry": {
+      "a": 0.05,
+      "r1": 0.085,
+      "L1": 0.02,
+      "r2": 0.19,
+      "L2": 0.015,
+      "b": 0.215,
+      "w_hub": 0.03,
+      "w_web": 0.008,
+      "w_rim": 0.02,
+      "R_fillet": 0.006
+    },
+    "operating_point": {
+      "rpm": 12500.0,
+      "T_bore": 150.0,
+      "T_rim": 300.0,
+      "T_ref": 20.0,
+      "p_rim": 120000000.0,
+      "r_hole": 0.15
+    },
+    "material": {
+      "name": "Ti-6Al-4V (annealed)",
+      "rho": 4430.0,
+      "E": 113800000000.0,
+      "nu": 0.342,
+      "alpha": 8.6e-06,
+      "k": 6.7,
+      "Sy": 880000000.0,
+      "Su": 950000000.0
+    },
+    "strain_life": {
+      "sigma_f": 1586500000.0,
+      "b": -0.095,
+      "eps_f": 0.35,
+      "c": -0.69,
+      "K_cyc": 1529500000.0,
+      "n_cyc": 0.11,
+      "source": "Uniform Material Law (Ti/Al alloys), Baeumel & Seeger 1990 - estimate"
+    },
+    "cyclic_yield_MPa": 772.0808501884327,
+    "eta_utilisation": 0.8,
+    "mesh": {
+      "nodes": 2487,
+      "elements": 760
+    },
+    "summary": {
+      "max_von_mises_MPa": 742.1946735798388,
+      "max_von_mises_r_mm": 106.0145788763435,
+      "max_von_mises_z_mm": 8.228381576517323,
+      "avg_hoop_mech_MPa": 323.1702816377561,
+      "burst_speed_ratio": 1.5335258029609393,
+      "bore_vm_MPa": 472.54507198098577,
+      "bore_s1_MPa": 463.2870216192288,
+      "bore_life_cycles": 8294236.397554871,
+      "hub_fillet_vm_MPa": 742.1946735798388,
+      "hub_fillet_s1_MPa": 850.9291010504081,
+      "hub_fillet_life_cycles": 29601.14635530384,
+      "rim_fillet_vm_MPa": 569.7164512771868,
+      "rim_fillet_s1_MPa": 647.7867889151773,
+      "rim_fillet_life_cycles": 290009.6321135822,
+      "web_hole_vm_MPa": 951.1276375597496,
+      "web_hole_s1_MPa": 951.1276375597496,
+      "web_hole_life_cycles": 13552.536687166667
+    },
+    "locations": {
+      "bore": {
+        "r_mm": 50.0,
+        "z_mm": 15.857399211222274,
+        "sigma_vm_MPa": 472.54507198098577,
+        "sigma_1_MPa": 463.2870216192288,
+        "sigma_theta_MPa": 463.2870216192288,
+        "lcf": {
+          "sigma_elastic": 463287021.61922884,
+          "sigma_max": 462215457.68921757,
+          "sigma_min": -1067545.8257488012,
+          "eps_amp": 0.002035549383823993,
+          "cycles": 8294236.397554871,
+          "plastic": false
+        }
+      },
+      "hub fillet": {
+        "r_mm": 106.0145788763435,
+        "z_mm": 8.228381576517323,
+        "sigma_vm_MPa": 742.1946735798388,
+        "sigma_1_MPa": 850.9291010504081,
+        "sigma_theta_MPa": 516.5305295311061,
+        "lcf": {
+          "sigma_elastic": 850929101.0504081,
+          "sigma_max": 759030248.2347518,
+          "sigma_min": -90899871.1942321,
+          "eps_amp": 0.003743098668031579,
+          "cycles": 29601.14635530384,
+          "plastic": false
+        }
+      },
+      "rim fillet": {
+        "r_mm": 174.09531364385074,
+        "z_mm": 8.12122461732038,
+        "sigma_vm_MPa": 569.7164512771868,
+        "sigma_1_MPa": 647.7867889151773,
+        "sigma_theta_MPa": 425.4276312960537,
+        "lcf": {
+          "sigma_elastic": 647786788.9151773,
+          "sigma_max": 630095584.2405457,
+          "sigma_min": -17606679.497727156,
+          "eps_amp": 0.002846534820398162,
+          "cycles": 290009.6321135822,
+          "plastic": false
+        }
+      },
+      "web hole": {
+        "r_mm": 149.45538051056687,
+        "z_mm": 0.0,
+        "sigma_vm_MPa": 951.1276375597496,
+        "sigma_1_MPa": 951.1276375597496,
+        "sigma_theta_MPa": 364.1438054437897,
+        "lcf": {
+          "sigma_elastic": 951127637.5597496,
+          "sigma_max": 802727810.6179589,
+          "sigma_min": -145695289.52332628,
+          "eps_amp": 0.0041908606646631884,
+          "cycles": 13552.536687166667,
+          "plastic": true
+        }
+      }
+    },
+    "max_temperature": 300.0,
+    "min_temperature": 150.0,
+    "max_radial_growth_mm": 0.8377186065017483,
+    "web_hole_membrane_MPa": {
+      "sigma_theta": 364.1438054437897,
+      "sigma_r": 438.4238143345131
+    },
+    "hub_fillet_split_MPa": {
+      "mechanical_s1": 764.7969820466511,
+      "thermal_s1": 86.13211901608553,
+      "total_s1": 850.9291010504081
+    }
+  },
+  "mesh_convergence": [
+    {
+      "h_fine_mm": 1.6,
+      "nz": 4,
+      "elements": 160,
+      "hub_fillet_s1_MPa": 857.6040073907728,
+      "max_vm_MPa": 750.3632794669726,
+      "burst_ratio": 1.5335134100011434,
+      "change_vs_finest_pct": 0.8203500900749505
+    },
+    {
+      "h_fine_mm": 0.8,
+      "nz": 6,
+      "elements": 342,
+      "hub_fillet_s1_MPa": 849.5332426673509,
+      "max_vm_MPa": 740.9380623882556,
+      "burst_ratio": 1.5335222026532658,
+      "change_vs_finest_pct": -0.12845299141445166
+    },
+    {
+      "h_fine_mm": 0.4,
+      "nz": 8,
+      "elements": 736,
+      "hub_fillet_s1_MPa": 850.9296571451218,
+      "max_vm_MPa": 742.1951437515746,
+      "burst_ratio": 1.5335262050962932,
+      "change_vs_finest_pct": 0.03571018332169107
+    },
+    {
+      "h_fine_mm": 0.2,
+      "nz": 12,
+      "elements": 1488,
+      "hub_fillet_s1_MPa": 850.658742388604,
+      "max_vm_MPa": 742.1799387855689,
+      "burst_ratio": 1.5335262735966937,
+      "change_vs_finest_pct": 0.00386131092684483
+    },
+    {
+      "h_fine_mm": 0.1,
+      "nz": 16,
+      "elements": 2832,
+      "hub_fillet_s1_MPa": 850.6258970778935,
+      "max_vm_MPa": 742.2181377664672,
+      "burst_ratio": 1.5335261239704208,
+      "change_vs_finest_pct": 0.0
+    }
+  ],
+  "speed_sweep": [
+    {
+      "rpm": 10000.0,
+      "life": 26502.75805682149,
+      "burst_ratio": 1.6606290608590248
+    },
+    {
+      "rpm": 10500.0,
+      "life": 23232.651627931406,
+      "burst_ratio": 1.6351095259830148
+    },
+    {
+      "rpm": 11000.0,
+      "life": 20333.595829661564,
+      "burst_ratio": 1.6095700034712739
+    },
+    {
+      "rpm": 11500.0,
+      "life": 17774.82871645089,
+      "burst_ratio": 1.5840838993553465
+    },
+    {
+      "rpm": 12000.0,
+      "life": 15524.845071900794,
+      "burst_ratio": 1.5587165896811241
+    },
+    {
+      "rpm": 12500.0,
+      "life": 13552.536687166667,
+      "burst_ratio": 1.5335258029609393
+    },
+    {
+      "rpm": 13000.0,
+      "life": 11828.016097949321,
+      "burst_ratio": 1.5085620629176755
+    },
+    {
+      "rpm": 13500.0,
+      "life": 10323.17302405209,
+      "burst_ratio": 1.4838691703013203
+    },
+    {
+      "rpm": 14000.0,
+      "life": 9012.01413278619,
+      "burst_ratio": 1.4594847059780462
+    }
+  ],
+  "oat": {
+    "nominal": {
+      "speed [rpm]": 12500.0,
+      "rim temperature [degC]": 300.0,
+      "rim load [MPa]": 120000000.0,
+      "bore radius [mm]": 0.05,
+      "hub half-width [mm]": 0.03,
+      "web half-width [mm]": 0.008,
+      "fillet radius [mm]": 0.006
+    },
+    "base": {
+      "critical life [cycles]": 13552.536687166667,
+      "hub fillet sigma_1 [MPa]": 850.9291010504081,
+      "web hole peak [MPa]": 951.1276375597496,
+      "bore sigma_1 [MPa]": 463.2870216192288,
+      "burst speed ratio [-]": 1.5335258029609393
+    },
+    "rows": [
+      {
+        "parameter": "speed [rpm]",
+        "low": 11250.0,
+        "high": 13750.0,
+        "at_low": {
+          "critical life [cycles]": 19013.642864936166,
+          "hub fillet sigma_1 [MPa]": 797.0291133211496,
+          "web hole peak [MPa]": 905.0687993520104,
+          "bore sigma_1 [MPa]": 427.0455231866223,
+          "burst speed ratio [-]": 1.5968160040390789
+        },
+        "at_high": {
+          "critical life [cycles]": 9644.919314625038,
+          "hub fillet sigma_1 [MPa]": 910.5027716985019,
+          "web hole peak [MPa]": 1002.034774526175,
+          "bore sigma_1 [MPa]": 503.3434146236824,
+          "burst speed ratio [-]": 1.4716362648141759
+        }
+      },
+      {
+        "parameter": "rim temperature [degC]",
+        "low": 220.0,
+        "high": 380.0,
+        "at_low": {
+          "critical life [cycles]": 22656.611060688097,
+          "hub fillet sigma_1 [MPa]": 804.9919709147997,
+          "web hole peak [MPa]": 882.8566505069435,
+          "bore sigma_1 [MPa]": 432.79624100333035,
+          "burst speed ratio [-]": 1.5335258029609393
+        },
+        "at_high": {
+          "critical life [cycles]": 8650.180940812505,
+          "hub fillet sigma_1 [MPa]": 896.8662311866069,
+          "web hole peak [MPa]": 1019.3986246125464,
+          "bore sigma_1 [MPa]": 494.27575209598103,
+          "burst speed ratio [-]": 1.5335258029609393
+        }
+      },
+      {
+        "parameter": "rim load [MPa]",
+        "low": 96000000.0,
+        "high": 144000000.0,
+        "at_low": {
+          "critical life [cycles]": 34079.53297358411,
+          "hub fillet sigma_1 [MPa]": 754.7065338300671,
+          "web hole peak [MPa]": 834.9867177796799,
+          "bore sigma_1 [MPa]": 420.3389423601594,
+          "burst speed ratio [-]": 1.6330848513780962
+        },
+        "at_high": {
+          "critical life [cycles]": 6514.50071556643,
+          "hub fillet sigma_1 [MPa]": 947.1516682708643,
+          "web hole peak [MPa]": 1067.2685573398253,
+          "bore sigma_1 [MPa]": 506.2351008782911,
+          "burst speed ratio [-]": 1.4502043615984461
+        }
+      },
+      {
+        "parameter": "bore radius [mm]",
+        "low": 0.042,
+        "high": 0.058,
+        "at_low": {
+          "critical life [cycles]": 10914.393566562432,
+          "hub fillet sigma_1 [MPa]": 879.2643080723135,
+          "web hole peak [MPa]": 982.9560408268316,
+          "bore sigma_1 [MPa]": 445.38240558822315,
+          "burst speed ratio [-]": 1.5966664785541462
+        },
+        "at_high": {
+          "critical life [cycles]": 18914.11208620131,
+          "hub fillet sigma_1 [MPa]": 811.5225162627014,
+          "web hole peak [MPa]": 905.7503431163963,
+          "bore sigma_1 [MPa]": 490.63851383322395,
+          "burst speed ratio [-]": 1.4683034295417203
+        }
+      },
+      {
+        "parameter": "hub half-width [mm]",
+        "low": 0.025,
+        "high": 0.035,
+        "at_low": {
+          "critical life [cycles]": 17400.271376325876,
+          "hub fillet sigma_1 [MPa]": 817.1611477966215,
+          "web hole peak [MPa]": 916.7162499266693,
+          "bore sigma_1 [MPa]": 532.5217488864477,
+          "burst speed ratio [-]": 1.4761449266679896
+        },
+        "at_high": {
+          "critical life [cycles]": 11774.200616400014,
+          "hub fillet sigma_1 [MPa]": 873.018748435597,
+          "web hole peak [MPa]": 971.5847648663423,
+          "bore sigma_1 [MPa]": 409.25300362672226,
+          "burst speed ratio [-]": 1.5876801618456724
+        }
+      },
+      {
+        "parameter": "web half-width [mm]",
+        "low": 0.0065,
+        "high": 0.0095,
+        "at_low": {
+          "critical life [cycles]": 4257.140442375646,
+          "hub fillet sigma_1 [MPa]": 951.2000046332323,
+          "web hole peak [MPa]": 1146.8129161656068,
+          "bore sigma_1 [MPa]": 449.20259057129965,
+          "burst speed ratio [-]": 1.513121331001664
+        },
+        "at_high": {
+          "critical life [cycles]": 42473.88708302129,
+          "hub fillet sigma_1 [MPa]": 771.402367627917,
+          "web hole peak [MPa]": 811.1958928839194,
+          "bore sigma_1 [MPa]": 474.6107875131932,
+          "burst speed ratio [-]": 1.5527784575419659
+        }
+      },
+      {
+        "parameter": "fillet radius [mm]",
+        "low": 0.003,
+        "high": 0.009,
+        "at_low": {
+          "critical life [cycles]": 6715.542016178235,
+          "hub fillet sigma_1 [MPa]": 1061.9482745636315,
+          "web hole peak [MPa]": 949.2166209948273,
+          "bore sigma_1 [MPa]": 462.83208757707797,
+          "burst speed ratio [-]": 1.5333501864291168
+        },
+        "at_high": {
+          "critical life [cycles]": 13346.86925213125,
+          "hub fillet sigma_1 [MPa]": 753.3839869321439,
+          "web hole peak [MPa]": 953.3124181368094,
+          "bore sigma_1 [MPa]": 463.8038531828404,
+          "burst speed ratio [-]": 1.533819526938612
+        }
+      }
+    ]
+  },
+  "lhs": {
+    "names": [
+      "speed [rpm]",
+      "rim temperature [degC]",
+      "rim load [MPa]",
+      "bore radius [mm]",
+      "hub half-width [mm]",
+      "web half-width [mm]",
+      "fillet radius [mm]"
+    ],
+    "outputs": [
+      "critical life [cycles]",
+      "hub fillet sigma_1 [MPa]",
+      "web hole peak [MPa]",
+      "bore sigma_1 [MPa]",
+      "burst speed ratio [-]"
+    ],
+    "spearman": [
+      [
+        -0.225498066330716,
+        0.1796349466776046,
+        0.22768662838392123,
+        0.4522793859135122,
+        -0.43822805578342905
+      ],
+      [
+        -0.0902496191257471,
+        0.1131636001406305,
+        0.1211268018281964,
+        0.3955584202507911,
+        -0.04695886558068674
+      ],
+      [
+        -0.48941755537325676,
+        0.4305461150826204,
+        0.47362299308566735,
+        0.4189939060119536,
+        -0.5843021211766085
+      ],
+      [
+        0.19680651587952652,
+        -0.10841146138521035,
+        -0.18425817414742762,
+        0.20418961678190553,
+        -0.44207195593577875
+      ],
+      [
+        -0.21219383569670688,
+        0.23867631548107346,
+        0.17468358138989803,
+        -0.6658180007031526,
+        0.43573772412984885
+      ],
+      [
+        0.5929362475096683,
+        -0.2822805578342904,
+        -0.6479403492323919,
+        0.29339329661314895,
+        0.017701863354037266
+      ],
+      [
+        0.05535567795617016,
+        -0.6628413219266378,
+        0.10631372319231219,
+        0.07828137817883511,
+        -0.05558127270596507
+      ]
+    ],
+    "n": 160,
+    "Y_min": [
+      2059.1919162633553,
+      628.9380410162508,
+      706.245269431078,
+      336.6121123196064,
+      1.3343874235470665
+    ],
+    "Y_max": [
+      132833.85356150247,
+      1261.5846762076737,
+      1306.4467580836604,
+      610.826945526638,
+      1.7460905881920645
+    ],
+    "ranges": {
+      "speed [rpm]": [
+        11250.0,
+        13750.0
+      ],
+      "rim temperature [degC]": [
+        220.0,
+        380.0
+      ],
+      "rim load [MPa]": [
+        96000000.0,
+        144000000.0
+      ],
+      "bore radius [mm]": [
+        0.042,
+        0.058
+      ],
+      "hub half-width [mm]": [
+        0.025,
+        0.035
+      ],
+      "web half-width [mm]": [
+        0.0065,
+        0.0095
+      ],
+      "fillet radius [mm]": [
+        0.003,
+        0.009
+      ]
+    }
+  },
+  "material_comparison": {
+    "Ti-6Al-4V": {
+      "max_vm_MPa": 742.1946735798388,
+      "avg_hoop_MPa": 323.1702816377561,
+      "burst_ratio": 1.5335258029609393,
+      "vm_over_Sy": 0.8434030381589077,
+      "mass_kg": null
+    },
+    "IN718": {
+      "max_vm_MPa": 1074.5528082066542,
+      "avg_hoop_MPa": 435.34118210415977,
+      "burst_ratio": 1.5101358169385737,
+      "vm_over_Sy": 1.0392193502965708
+    }
+  },
+  "runtime_s": 173.99253368377686
+}
