@@ -120,6 +120,60 @@ def b6_equilibrium():
             "error": abs(res.reaction_z) / scale, "tolerance": 1e-9}
 
 
+def b8_convection_steady():
+    """Annulus with convection at bore and rim, insulated faces: T = A + B ln r with
+    k B/a = h_b (T(a) - T_b) and -k B/b = h_r (T(b) - T_r)."""
+    from .transient import Mission, thermal_system
+    m = _thin_mesh()
+    hb, hr, Tb, Tr = 200.0, 1500.0, 80.0, 350.0
+    ms = Mission(h_bore=hb, h_rim=hr, h_side=0.0)
+    T = thermal_system(m, TI64, ms, A, B).steady(Tr, Tb)
+    k = TI64.k
+    M = np.array([[hb, hb * np.log(A) - k / A], [hr, hr * np.log(B) + k / B]])
+    Ac, Bc = np.linalg.solve(M, [hb * Tb, hr * Tr])
+    ref = Ac + Bc * np.log(m.nodes[:, 0])
+    return {"quantity": "T(r) with convection", "fe_max": T.max(), "ref_max": ref.max(),
+            "error": float(np.max(np.abs(T - ref)) / (Tr - Tb)), "tolerance": 1e-4}
+
+
+def b9_lumped_transient():
+    """Thin disc (Biot number 0.015) cooled by uniform air: lumped-capacity solution
+    T = T_air + (T0 - T_air) exp(-t / tau), tau = rho cp V / (h A). Backward Euler, dt = 0.02 s."""
+    import scipy.sparse.linalg as spla
+    from .transient import Mission, thermal_system
+    m = _thin_mesh()
+    h, H = 100.0, 0.001
+    ms = Mission(h_bore=h, h_rim=h, h_side=h)
+    ths = thermal_system(m, TI64, ms, A, B)
+    dt, T0, Ta = 0.02, 300.0, 20.0
+    lu = spla.splu((ths.C / dt + ths.K + ths.H).tocsc())
+    T = np.full(len(m.nodes), T0)
+    V = np.pi * (B**2 - A**2) * H
+    area = np.pi * (B**2 - A**2) + 2 * np.pi * (A + B) * H
+    tau = TI64.rho * TI64.cp * V / (h * area)
+    errs = []
+    for i in range(1, int(round(2 * tau / dt)) + 1):
+        T = lu.solve(ths.C @ T / dt + ths.load(Ta, Ta))
+        if i % 100 == 0:
+            ref = Ta + (T0 - Ta) * np.exp(-i * dt / tau)
+            errs.append(abs(T.mean() - ref) / (T0 - Ta))
+    return {"quantity": "mean T(t), 0 to 2 tau", "fe_max": tau, "ref_max": tau,
+            "error": float(max(errs)), "tolerance": 1e-2}
+
+
+def b10_fast_thermoelastic():
+    """The precomputed thermo-elastic solver used for missions equals the reference solver."""
+    from .geometry import DiscGeometry
+    from .transient import ThermoElastic
+    m = build_mesh(DiscGeometry(), 0.003, 0.0008, 6)
+    fixed = {**{i: 150.0 for i in m.bore_nodes}, **{i: 300.0 for i in m.rim_nodes}}
+    T = solve_thermal(m, TI64.k, fixed)
+    ref = solve_structural(m, TI64, StructuralLoads(T=T), fix_z=m.sym_nodes).stress
+    fast = ThermoElastic(m, TI64).thermal_stress(T)[0]
+    return {"quantity": "nodal stresses", "fe_max": float(np.abs(fast).max()), "ref_max": float(np.abs(ref).max()),
+            "error": float(np.abs(fast - ref).max() / np.abs(ref).max()), "tolerance": 1e-9}
+
+
 BENCHMARKS = {
     "B1 steady conduction, annulus": b1_conduction,
     "B2 rotating annular disc": b2_rotating_disc,
@@ -128,6 +182,9 @@ BENCHMARKS = {
     "B5 Lame thick cylinder (plane strain)": b5_lame_cylinder,
     "B6 equilibrium of a free disc": b6_equilibrium,
     "B7 mesh convergence rate": b7_convergence_rate,
+    "B8 steady conduction with convection": b8_convection_steady,
+    "B9 transient cooling, lumped limit": b9_lumped_transient,
+    "B10 fast vs reference thermal-stress solver": b10_fast_thermoelastic,
 }
 
 REFERENCES = {
@@ -138,6 +195,9 @@ REFERENCES = {
     "B5 Lame thick cylinder (plane strain)": "Timoshenko & Goodier, Sec. 28",
     "B6 equilibrium of a free disc": "sum of axial reactions = 0",
     "B7 mesh convergence rate": "order >= 1.8 and exact bore displacement (Lame)",
+    "B8 steady conduction with convection": "T = A + B ln r with Robin conditions",
+    "B9 transient cooling, lumped limit": "exponential decay, tau = rho cp V / (h A)",
+    "B10 fast vs reference thermal-stress solver": "B4-type solve, identical results",
 }
 
 

@@ -1,0 +1,36 @@
+{
+  "locations": {
+    "bore": {
+      "axidisc_s1_MPa": 463.2870216192288,
+      "calculix_s1_MPa": 464.074,
+      "diff_pct": 0.16986842800401636
+    },
+    "hub fillet": {
+      "axidisc_s1_MPa": 850.9291010504081,
+      "calculix_s1_MPa": 852.0804235572309,
+      "diff_pct": 0.13530181367655825
+    },
+    "rim fillet": {
+      "axidisc_s1_MPa": 647.7867889151773,
+      "calculix_s1_MPa": 649.2703134620888,
+      "diff_pct": 0.22901432574686797
+    }
+  },
+  "max_von_mises_MPa": {
+    "axidisc": 742.1946735798388,
+    "calculix": 741.5900528056252
+  },
+  "rim_radial_growth_mm": {
+    "axidisc": 0.8377186065017483,
+    "calculix": 0.837676
+  },
+  "temperature_max_abs_diff_K": 0.0005101622044207943,
+  "stress_rms_diff_pct_of_peak": 0.16131349103144327,
+  "worst_node": {
+    "r_mm": 102.56902239823556,
+    "z_mm": 9.512535072065521,
+    "max_component_diff_MPa": 15.46767363288206
+  },
+  "calculix_version": "2.24 (conda-forge build)",
+  "element": "CAX8"
+}

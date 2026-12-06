@@ -1,4 +1,4 @@
-"""Material data.
+﻿"""Material data.
 
 All values are typical room-temperature handbook values, rounded, and are used
 for illustration only. Temperature dependence of properties is not modelled.
@@ -42,6 +42,7 @@ class Material:
     Sy: float       # 0.2 % yield strength [Pa]
     Su: float       # ultimate tensile strength [Pa]
     strain_life: Optional[StrainLife] = None
+    cp: float = 500.0  # specific heat [J/(kg K)]
 
 
 def uniform_material_law_ti_al(Su: float) -> StrainLife:
@@ -56,7 +57,7 @@ TI64 = Material(
     name="Ti-6Al-4V (annealed)",
     rho=4430.0, E=113.8e9, nu=0.342, alpha=8.6e-6, k=6.7,
     Sy=880e6, Su=950e6,
-    strain_life=uniform_material_law_ti_al(950e6),
+    strain_life=uniform_material_law_ti_al(950e6), cp=526.0,
 )
 
 IN718 = Material(
@@ -64,6 +65,7 @@ IN718 = Material(
     rho=8190.0, E=200e9, nu=0.294, alpha=13.0e-6, k=11.4,
     Sy=1034e6, Su=1241e6,
     strain_life=None,  # no published estimation law used; LCF not evaluated
+    cp=435.0,
 )
 
 MATERIALS = {"Ti-6Al-4V": TI64, "IN718": IN718}

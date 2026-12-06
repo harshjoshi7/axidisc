@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "axidisc"
-version = "0.1.0"
+version = "0.2.0"
 description = "Verified axisymmetric thermomechanical FE analysis, burst margin and LCF estimate for rotating discs"
 requires-python = ">=3.10"
 license = {text = "MIT"}

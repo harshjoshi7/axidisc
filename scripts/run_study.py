@@ -148,6 +148,38 @@ def main():
         "IN718": {"max_vm_MPa": rin.max_vm / 1e6, "avg_hoop_MPa": rin.sigma_theta_avg / 1e6,
                   "burst_ratio": rin.burst_ratio, "vm_over_Sy": rin.max_vm / IN718.Sy},
     }
+    # 8. transient flight cycle -------------------------------------------------------------
+    from axidisc.transient import Mission, run_mission
+    mission = Mission()
+    mres = run_mission(geom, op, TI64, mission, dt=5.0)
+    mres_fine = run_mission(geom, op, TI64, mission, dt=2.5)
+    locs_m = {}
+    for k, h in mres.histories.items():
+        d = mres.damage[k]
+        locs_m[k] = {
+            "peak_MPa": float(h.max() / 1e6), "peak_time_s": mres.peak_time[k],
+            "steady_takeoff_MPa": mres.steady_takeoff[k] / 1e6,
+            "thermal_peak_MPa": float(mres.thermal_histories[k].max() / 1e6),
+            "thermal_min_MPa": float(mres.thermal_histories[k].min() / 1e6),
+            "steady_thermal_MPa": mres.steady_thermal[k] / 1e6,
+            "missions": d.missions, "residual_MPa": d.residual / 1e6, "major_share": d.major_share,
+            "rainflow_cycles": len(d.cycles),
+            "missions_dt2.5": mres_fine.damage[k].missions,
+            "peak_MPa_dt2.5": float(mres_fine.histories[k].max() / 1e6),
+        }
+    out["mission"] = {
+        "profile": {"t_s": list(mission.t), "speed": list(mission.speed),
+                    "T_rim_gas": list(mission.T_rim_gas), "T_bore_air": list(mission.T_bore_air),
+                    "h_rim": mission.h_rim, "h_side": mission.h_side, "h_bore": mission.h_bore},
+        "dt_s": 5.0, "max_spread_K": float(mres.T_spread.max()), "t_max_spread_s": mres.t_max_spread,
+        "steady_takeoff_spread_K": mres.steady_spread, "locations": locs_m,
+    }
+    plots.mission_overview(mres, mission, FIG / "mission.png")
+    plots.thermal_transient(mres, mission, FIG / "mission_thermal.png")
+    plots.contour(mres.mesh, mres.T_at_max_spread,
+                  f"Temperature at the largest spread, t = {mres.t_max_spread / 60:.1f} min (take-off)",
+                  "T [degC]", FIG / "mission_T_spread.png", cmap="inferno")
+
     out["runtime_s"] = time.time() - t0
     (OUT / "results.json").write_text(json.dumps(_clean(out), indent=2))
     print(f"done in {out['runtime_s']:.0f} s")

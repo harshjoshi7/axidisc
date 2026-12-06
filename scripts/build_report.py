@@ -20,9 +20,46 @@ oat = d["oat"]
 lhs = d["lhs"]
 mc = d["material_comparison"]
 sweep = d["speed_sweep"]
+ms = d["mission"]
+
+
+def _cc_section():
+    if not cc:
+        return ""
+    rows = "".join(f"<tr><td>{k}</td><td>{v['axidisc_s1_MPa']:.1f}</td><td>{v['calculix_s1_MPa']:.1f}</td>"
+                   f"<td>{v['diff_pct']:+.2f}</td></tr>" for k, v in cc["locations"].items())
+    vm, ur = cc["max_von_mises_MPa"], cc["rim_radial_growth_mm"]
+    rows += (f"<tr><td>max von Mises</td><td>{vm['axidisc']:.1f}</td><td>{vm['calculix']:.1f}</td>"
+             f"<td>{100*(vm['calculix']/vm['axidisc']-1):+.2f}</td></tr>"
+             f"<tr><td>rim radial growth [mm]</td><td>{ur['axidisc']:.4f}</td><td>{ur['calculix']:.4f}</td>"
+             f"<td>{100*(ur['calculix']/ur['axidisc']-1):+.3f}</td></tr>")
+    w = cc["worst_node"]
+    return f"""<h3>3.2 Independent cross-check with CalculiX</h3>
+<p>The design point was re-solved with CalculiX {cc['calculix_version']}, an independent open-source FE code,
+using its own heat-transfer and stress solvers, {cc['element']} axisymmetric elements on the same nodes, its own
+centrifugal load (CENTRIF) and the rim traction as a pressure. The input decks are in <code>results/calculix/</code>.</p>
+<table><tr><th>Quantity (σ<sub>1</sub> in MPa)</th><th>AxiDisc</th><th>CalculiX</th><th>Difference [%]</th></tr>{rows}</table>
+{img('calculix_check.png', '76%', 'Figure: Upper-surface maximum principal stress from both codes.')}
+<p>Temperatures agree within {cc['temperature_max_abs_diff_K']:.4f} K. Over all nodes the RMS stress difference is
+{cc['stress_rms_diff_pct_of_peak']:.2f} % of the peak stress; the largest single-node difference
+({w['max_component_diff_MPa']:.0f} MPa) is on the hub taper just before the fillet (r = {w['r_mm']:.1f} mm), a steep
+surface gradient where the two codes extrapolate integration-point stresses to the nodes differently.</p>"""
+
+msl = ms["locations"]
+b7 = next(v for v in d["verification"] if v["name"].startswith("B7"))
+cc_path = RES / "calculix_check.json"
+cc = json.loads(cc_path.read_text()) if cc_path.exists() else None
+m_crit = min(msl, key=lambda k: msl[k]["missions"])
+
+
+_fig = [0]
 
 
 def img(name, width="100%", caption=""):
+    """Embed a figure; captions are numbered automatically in order of appearance."""
+    import re
+    _fig[0] += 1
+    caption = f"Figure {_fig[0]}: " + re.sub(r"^Figure\s*\d*:\s*", "", caption)
     b64 = base64.b64encode((FIG / name).read_bytes()).decode()
     return (f'<figure><img src="data:image/png;base64,{b64}" style="width:{width}">'
             f'<figcaption>{caption}</figcaption></figure>')
@@ -42,6 +79,11 @@ lo_fillet = next(r for r in oat["rows"] if r["parameter"].startswith("fillet"))
 hub_row = next(r for r in oat["rows"] if r["parameter"].startswith("hub half"))
 web_row = next(r for r in oat["rows"] if r["parameter"].startswith("web half"))
 conv_chosen = next(r for r in conv if abs(r["h_fine_mm"] - 0.4) < 1e-9)
+
+mission_rows = "".join(
+    f"<tr><td>{k}</td><td>{v['peak_MPa']:.0f}</td><td>{v['steady_takeoff_MPa']:.0f}</td>"
+    f"<td>{v['thermal_peak_MPa']:.0f} / {v['steady_thermal_MPa']:.0f}</td><td>{v['residual_MPa']:.0f}</td>"
+    f"<td>{v['rainflow_cycles']}</td><td>{life(v['missions'])}</td></tr>" for k, v in msl.items())
 
 verif_rows = "".join(
     f"<tr><td>{v['name']}</td><td>{v['reference']}</td><td>{v['quantity']}</td>"
@@ -86,20 +128,22 @@ code {{ font-size: 9pt; }}
 </style></head><body>
 
 <h1>Thermomechanical stress, burst margin and LCF screening of a parametric aero-engine disc</h1>
-<div class="meta">AxiDisc v0.1 · technical report · Harsh Joshi · December 2026 ·
+<div class="meta">AxiDisc v0.2 · technical report · Harsh Joshi · December 2026 ·
 open-source Python axisymmetric FE code, MIT licence</div>
 
 <div class="box"><b>Scope and status.</b> A generic compressor-style disc (illustrative geometry,
-public handbook material data) is analysed with a self-written axisymmetric finite element code.
-The code is verified against closed-form solutions. Life values are mean-curve crack-initiation
+public handbook material data) is analysed with a self-written axisymmetric finite element code,
+including a transient flight cycle. The code is verified against closed-form solutions and cross-checked
+against the independent CalculiX solver. Life values are mean-curve crack-initiation
 estimates from textbook methods for design screening and teaching; they are not an industrial
 or certification lifing method and contain no proprietary data.</div>
 
 <h2>1. Summary</h2>
 <ul>
-<li>The solver reproduces seven reference cases (conduction, rotating disc, rim load, thermal stress,
-Lamé cylinder, equilibrium, convergence order) with stress errors of 0.08 to 0.17 % and observed
-second-order mesh convergence ({d['verification'][-1]['fe_max']:.2f}).</li>
+<li>The solver reproduces {len(d['verification'])} reference cases (steady and transient conduction with fixed and
+convective boundaries, rotating disc, rim load, thermal stress, Lamé cylinder, equilibrium, convergence order)
+with stress errors of 0.08 to 0.17 % and observed second-order mesh convergence ({b7['fe_max']:.2f}).
+{'An independent CalculiX 2.24 model of the design point agrees within ' + f"{max(abs(v['diff_pct']) for v in cc['locations'].values()):.2f}" + ' % at the critical locations.' if cc else ''}</li>
 <li>At the design point ({f(op['rpm'])} rpm, {f(op['T_bore'])}/{f(op['T_rim'])} °C bore/rim, {f(op['p_rim']/1e6)} MPa rim load)
 the <b>{crit_name}</b> is the critical location: estimated peak stress {crit['sigma_1_MPa']:.0f} MPa and about
 {crit['lcf']['cycles']:,.0f} cycles to crack initiation. In the thin web the radial stress
@@ -113,6 +157,12 @@ about {loc['hub fillet']['lcf']['cycles']:,.0f} cycles); there {split['thermal_s
 and the <b>rim (blade) load</b> controls burst margin most (ρ = {lhs['spearman'][2][4]:+.2f}).
 A larger <b>fillet radius</b> helps only until the web hole takes over as the critical location:
 from {lo_fillet['low']*1e3:.0f} to {g['R_fillet']*1e3:.0f} mm the life roughly doubles, above that it does not change.</li>
+<li>A <b>transient flight cycle</b> with convective heating shows a metal temperature spread of
+{ms['max_spread_K']:.0f} K during take-off, {100*(ms['max_spread_K']/ms['steady_takeoff_spread_K']-1):.0f} % above the steady take-off value.
+The thermal stress overshoots its steady value by up to {100*max(v['thermal_peak_MPa']/v['steady_thermal_MPa']-1 for v in msl.values()):.0f} %, but because speed
+and blade load dominate, the total peak stress is only {100*(msl[m_crit]['peak_MPa']/msl[m_crit]['steady_takeoff_MPa']-1):.1f} % above a steady take-off
+assessment at the {m_crit}. Rainflow counting confirms that the main start-stop cycle causes
+{100*msl[m_crit]['major_share']:.0f} % of the damage; estimated life about {msl[m_crit]['missions']:,.0f} flights.</li>
 </ul>
 
 <h2>2. Model</h2>
@@ -164,6 +214,7 @@ closed forms.</p>
 {img('mesh_zoom.png', '72%', 'Figure 5: Graded mesh at the hub fillet.')}</div>
 <p>The production mesh ({conv_chosen['h_fine_mm']:.1f} mm) is within {abs(conv_chosen['change_vs_finest_pct']):.2f} % of the
 finest mesh, so discretisation error is negligible compared with material and load uncertainty.</p>
+{_cc_section()}
 
 <h2>4. Design-point results</h2>
 {img('temperature.png', '88%', 'Figure 6: Temperature field (full section shown by mirroring).')}
@@ -239,7 +290,48 @@ larger thermal expansion raises the thermal stress; the peak von Mises stress ex
 The nickel alloy is chosen for hot stages for its temperature capability, which this room-temperature
 comparison does not capture. No strain-life estimate is made for Inconel 718.</p>
 
-<h2>7. Conclusions and recommendations</h2>
+<h2>7. Transient flight cycle</h2>
+<h3>7.1 Model</h3>
+<p>The steady analysis above uses fixed bore and rim temperatures. Real discs heat up through convection, and during
+start-up the thin rim and web heat faster than the massive hub. This section follows one illustrative flight
+(start, taxi, take-off, climb, cruise, descent, taxi, shutdown; {ms['profile']['t_s'][-1]/60:.0f} min) in time.</p>
+<ul>
+<li><b>Heat transfer:</b> C dT/dt + (K + H) T = F(t), solved with implicit (backward) Euler at Δt = {ms['dt_s']:.0f} s.
+Convection h(T<sub>air</sub> − T) on the rim face (h = {ms['profile']['h_rim']:.0f} W/m²K, rim gas temperature), the side faces
+(h = {ms['profile']['h_side']:.0f} W/m²K, air temperature varying linearly from bore to rim) and the bore
+(h = {ms['profile']['h_bore']:.0f} W/m²K, bore air). Air temperatures, speeds and heat transfer coefficients are assumed values.</li>
+<li><b>Stress at each step:</b> σ(t) = (N/N<sub>max</sub>)² σ<sub>mech</sub> + σ<sub>thermal</sub>(T(t)); the stiffness matrix is factorised
+once, so a full flight takes a few seconds.</li>
+<li><b>Life:</b> the elastic σ<sub>1</sub> history at each critical location is rainflow-counted (ASTM E1049). The first major
+cycle is corrected with Neuber; later cycles assume elastic shakedown about the resulting residual stress.
+Each cycle's damage follows from SWT and is summed with Miner's rule; cycles beyond 10<sup>7</sup> are non-damaging.</li>
+<li><b>Checks:</b> benchmarks B8 to B10 (convective conduction, transient cooling against the lumped solution, fast
+solver against the reference solver) and halving the time step (peaks change &lt; 0.05 %, lives &lt; 0.5 %).</li>
+</ul>
+{img('mission.png', '92%', 'Flight cycle: air temperatures and speed (top), metal temperatures and spread (middle), maximum principal stress at the critical locations (bottom). Dotted lines: take-off held until thermal steady state.')}
+{img('mission_thermal.png', '92%', 'Thermal part of the stress at each location against its steady take-off value (dotted).')}
+{img('mission_T_spread.png', '88%', 'Temperature field at the largest metal temperature spread, during take-off: the rim and web are hot, the hub lags behind.')}
+<h3>7.2 Results</h3>
+<table><tr><th>Location</th><th>Peak σ<sub>1</sub> [MPa]</th><th>Steady take-off [MPa]</th><th>Thermal part peak / steady [MPa]</th>
+<th>Residual after first cycle [MPa]</th><th>Rainflow cycles</th><th>Est. flights to crack initiation</th></tr>
+{mission_rows}</table>
+<ul>
+<li>The metal temperature spread peaks at {ms['max_spread_K']:.0f} K, {ms['t_max_spread_s']/60:.1f} min into the flight (during
+take-off), against {ms['steady_takeoff_spread_K']:.0f} K if take-off were held to steady state. The hub lags the rim.</li>
+<li>The thermal stresses overshoot their steady values during take-off (up to
+{100*max(v['thermal_peak_MPa']/v['steady_thermal_MPa']-1 for v in msl.values()):.0f} %), but they are only {100*min(v['thermal_peak_MPa']/v['peak_MPa'] for v in msl.values()):.0f} to {100*max(v['thermal_peak_MPa']/v['peak_MPa'] for v in msl.values()):.0f} % of the total, so the
+peak total stress is within {100*max(abs(v['peak_MPa']/v['steady_takeoff_MPa']-1) for v in msl.values()):.1f} % of the steady take-off value at every location.
+For this titanium compressor-type disc the steady take-off assessment is therefore close; a disc with a larger thermal
+share (e.g. a hot turbine disc) would not be.</li>
+<li>The main start-stop cycle causes {100*msl[m_crit]['major_share']:.0f} % of the damage at the {m_crit}; the throttle changes during
+climb and descent are too small to matter. The {m_crit} remains critical with about {msl[m_crit]['missions']:,.0f} flights,
+below the {loc[m_crit]['lcf']['cycles']:,.0f} cycles of Section 5. The difference comes from the thermal model: with
+convective heating the steady take-off peak at the {m_crit} is {msl[m_crit]['steady_takeoff_MPa']:.0f} MPa against
+{loc[m_crit]['sigma_1_MPa']:.0f} MPa with the fixed bore and rim temperatures of Section 4, so the boundary-condition assumption
+matters more here than the transient itself.</li>
+</ul>
+
+<h2>8. Conclusions and recommendations</h2>
 <ol>
 <li>The axial web holes limit life, because the thin web carries a high radial stress from the rim.
 A thicker web or a local boss around the holes, or moving the holes to a lower-stress radius, is the most
@@ -247,14 +339,17 @@ effective change. The hub fillet radius should stay at {g['R_fillet']*1e3:.0f} m
 become critical again.</li>
 <li>Burst margin is adequate ({dp['summary']['burst_speed_ratio']:.2f} against an indicative 1.2) and is most sensitive to rim load.</li>
 <li>Hub width should be chosen together with the fillet radius, not to minimise bore stress alone.</li>
-<li>The steady thermal gradient adds about {100*split['thermal_s1']/split['total_s1']:.0f} % to the hub fillet stress.
-Transient thermal gradients during start-up are usually larger and should be the next step, followed by a
-3D check of the hole with a solid model.</li>
+<li>The thermal gradient adds about {100*split['thermal_s1']/split['total_s1']:.0f} % to the hub fillet stress at steady state.
+The transient take-off gradient is larger, but for this disc it raises the peak stress by less than
+{100*max(abs(v['peak_MPa']/v['steady_takeoff_MPa']-1) for v in msl.values())+0.05:.1f} %, so a steady take-off assessment is adequate here.
+The same check should be repeated for any disc with a larger thermal share.</li>
+<li>Next steps: a 3D solid model of the web hole, temperature-dependent material data, and crack growth
+(damage tolerance) from the critical location.</li>
 </ol>
 
-<h2>8. Limitations</h2>
+<h2>9. Limitations</h2>
 <ul>
-<li>Steady-state thermal field only; no transient start-up or shut-down gradients, which often govern real disc life.</li>
+<li>Transient heat transfer uses assumed air temperatures and heat transfer coefficients, not measured or CFD values.</li>
 <li>Temperature-independent material properties; room-temperature data at up to {f(op['T_rim'])} °C overstates strength.</li>
 <li>Estimated (not tested) strain-life constants; mean-curve life without the statistical scatter
 factors used for safe-life declaration; crack initiation only, no crack growth or damage tolerance.</li>
@@ -273,6 +368,8 @@ factors used for safe-life declaration; crack initiation only, no crack growth o
 <li>Bäumel, A., Seeger, T. (1990). Materials Data for Cyclic Loading, Supplement 1. Elsevier.</li>
 <li>ASM Aerospace Specification Metals. Titanium Ti-6Al-4V (Grade 5), Annealed, data sheet.</li>
 <li>Special Metals Corporation. INCONEL alloy 718, publication SMC-045.</li>
+<li>ASTM E1049-85 (reapproved 2017). Standard Practices for Cycle Counting in Fatigue Analysis. ASTM International.</li>
+<li>Dhondt, G. CalculiX CrunchiX User's Manual, version 2.24. www.dhondt.de.</li>
 </ol>
 </body></html>"""
 

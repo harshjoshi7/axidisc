@@ -59,7 +59,10 @@ def neuber(sigma_elastic: float, E: float, K: float, n: float) -> tuple[float, f
     if target == 0:
         return 0.0, 0.0
     f = lambda s: s * _ramberg_osgood(s, E, K, n) - target
-    s = brentq(f, 1e-6, abs(sigma_elastic))
+    se = abs(sigma_elastic)
+    if (se / K) ** (1.0 / n) <= 1e-9 * se / E:  # plastic strain negligible: elastic answer
+        return se, se / E
+    s = brentq(f, 0.0, se)  # f(0) < 0 < f(sigma_e) since eps > s/E
     return s, _ramberg_osgood(s, E, K, n)
 
 
@@ -71,6 +74,69 @@ class LCFResult:
     eps_amp: float        # local strain amplitude [-]
     cycles: float         # crack-initiation cycles (mean-curve estimate)
     plastic: bool         # local yielding predicted on first loading
+
+
+def swt_cycles(sigma_max_local: float, eps_amp: float, mat: Material) -> float:
+    """Cycles to crack initiation from the Smith-Watson-Topper equation (capped at RUNOUT)."""
+    sl, E = mat.strain_life, mat.E
+    swt = sigma_max_local * eps_amp
+    if swt <= 0:
+        return RUNOUT
+
+    def g(log2N):
+        n2 = 10.0**log2N
+        return sl.sigma_f**2 / E * n2 ** (2 * sl.b) + sl.sigma_f * sl.eps_f * n2 ** (sl.b + sl.c) - swt
+
+    hi = np.log10(2 * RUNOUT)
+    if g(hi) > 0:
+        return RUNOUT
+    if g(0.0) < 0:
+        return 0.5
+    return min(0.5 * 10.0 ** brentq(g, 0.0, hi), RUNOUT)
+
+
+@dataclass
+class MissionDamage:
+    cycles: list            # rainflow cycles (range, mean, count, s_min, s_max) of elastic stress [Pa]
+    residual: float         # local residual stress from the first major cycle [Pa]
+    damage: float           # Miner damage per mission
+    missions: float         # 1 / damage (capped at RUNOUT)
+    major_share: float      # fraction of the damage from the largest cycle
+
+
+def mission_damage(history: np.ndarray, mat: Material) -> MissionDamage:
+    """Miner damage of one mission from an elastic stress history at one location.
+
+    Assumption: the first major cycle may yield locally (Neuber on the cyclic curve);
+    afterwards the location shakes down elastically, so the local stress is the elastic
+    stress plus a constant residual stress. Each rainflow cycle's strain range follows
+    from Masing-Neuber, its local maximum stress from the elastic maximum plus the residual.
+    """
+    from .rainflow import rainflow
+
+    sl, E = mat.strain_life, mat.E
+    peak = float(np.max(history))
+    if peak <= 0:
+        return MissionDamage([], 0.0, 0.0, RUNOUT, 0.0)
+    s_max_local, _ = neuber(peak, E, sl.K_cyc, sl.n_cyc)
+    residual = s_max_local - peak
+    cycles = rainflow(history)
+    r_max = max(c[0] for c in cycles)
+    dmg = d_major = 0.0
+    for rng, mean, count, s_lo, s_hi in cycles:
+        if rng <= 0:
+            continue
+        ds, de_half = neuber(rng / 2.0, E, sl.K_cyc, sl.n_cyc)
+        eps_a = de_half  # (2 * de_half) / 2
+        n = swt_cycles(s_hi + residual, eps_a, mat)
+        if n >= RUNOUT:
+            continue  # below the runout level: treated as non-damaging
+        d = count / n
+        dmg += d
+        if rng >= 0.9 * r_max:  # the main 0 -> max -> 0 cycle (often two half cycles)
+            d_major += d
+    missions = RUNOUT if dmg <= 0 else min(1.0 / dmg, RUNOUT)
+    return MissionDamage(cycles, residual, dmg, missions, d_major / dmg if dmg > 0 else 0.0)
 
 
 def lcf_life(sigma_elastic: float, mat: Material) -> LCFResult:

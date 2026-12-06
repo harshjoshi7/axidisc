@@ -69,6 +69,36 @@
       "name": "B7 mesh convergence rate",
       "reference": "order >= 1.8 and exact bore displacement (Lame)",
       "passed": true
+    },
+    {
+      "quantity": "T(r) with convection",
+      "fe_max": 347.0990475945542,
+      "ref_max": 347.0990475994855,
+      "error": 5.488131878168874e-09,
+      "tolerance": 0.0001,
+      "name": "B8 steady conduction with convection",
+      "reference": "T = A + B ln r with Robin conditions",
+      "passed": true
+    },
+    {
+      "quantity": "mean T(t), 0 to 2 tau",
+      "fe_max": 22.99519736842105,
+      "ref_max": 22.99519736842105,
+      "error": 0.001964617124884376,
+      "tolerance": 0.01,
+      "name": "B9 transient cooling, lumped limit",
+      "reference": "exponential decay, tau = rho cp V / (h A)",
+      "passed": true
+    },
+    {
+      "quantity": "nodal stresses",
+      "fe_max": 80085511.12018755,
+      "ref_max": 80085511.12019306,
+      "error": 1.3814442804477068e-12,
+      "tolerance": 1e-09,
+      "name": "B10 fast vs reference thermal-stress solver",
+      "reference": "B4-type solve, identical results",
+      "passed": true
     }
   ],
   "design_point": {
@@ -100,7 +130,8 @@
       "alpha": 8.6e-06,
       "k": 6.7,
       "Sy": 880000000.0,
-      "Su": 950000000.0
+      "Su": 950000000.0,
+      "cp": 526.0
     },
     "strain_life": {
       "sigma_f": 1586500000.0,
@@ -587,5 +618,142 @@
       "vm_over_Sy": 1.0392193502965708
     }
   },
-  "runtime_s": 173.99253368377686
+  "mission": {
+    "profile": {
+      "t_s": [
+        0,
+        30,
+        600,
+        620,
+        800,
+        820,
+        2000,
+        2100,
+        6000,
+        6300,
+        7000,
+        7060,
+        7400,
+        7420,
+        9000
+      ],
+      "speed": [
+        0,
+        0.55,
+        0.55,
+        1.0,
+        1.0,
+        0.92,
+        0.92,
+        0.85,
+        0.85,
+        0.6,
+        0.6,
+        0.55,
+        0.55,
+        0,
+        0
+      ],
+      "T_rim_gas": [
+        20,
+        120,
+        120,
+        330,
+        330,
+        300,
+        300,
+        270,
+        270,
+        150,
+        150,
+        120,
+        120,
+        40,
+        20
+      ],
+      "T_bore_air": [
+        20,
+        40,
+        60,
+        80,
+        110,
+        120,
+        140,
+        140,
+        140,
+        120,
+        100,
+        90,
+        80,
+        60,
+        25
+      ],
+      "h_rim": 1500.0,
+      "h_side": 250.0,
+      "h_bore": 100.0
+    },
+    "dt_s": 5.0,
+    "max_spread_K": 238.6510898152345,
+    "t_max_spread_s": 695.0,
+    "steady_takeoff_spread_K": 193.14547217710165,
+    "locations": {
+      "bore": {
+        "peak_MPa": 471.983282404689,
+        "peak_time_s": 800.0,
+        "steady_takeoff_MPa": 462.51236448791155,
+        "thermal_peak_MPa": 70.03463092796623,
+        "thermal_min_MPa": 0.0,
+        "steady_thermal_MPa": 60.563713011188796,
+        "missions": 6907816.486585648,
+        "residual_MPa": -1.2644793850582838,
+        "major_share": 1.0,
+        "rainflow_cycles": 7,
+        "missions_dt2.5": 6883850.6917591365,
+        "peak_MPa_dt2.5": 472.141281923221
+      },
+      "hub fillet": {
+        "peak_MPa": 877.633316257885,
+        "peak_time_s": 800.0,
+        "steady_takeoff_MPa": 868.5674888604274,
+        "thermal_peak_MPa": 112.83633453895204,
+        "thermal_min_MPa": -0.006971418787531555,
+        "steady_thermal_MPa": 103.77050682593402,
+        "missions": 23638.827812432755,
+        "residual_MPa": -105.96818343072938,
+        "major_share": 1.0,
+        "rainflow_cycles": 7,
+        "missions_dt2.5": 23587.309175340106,
+        "peak_MPa_dt2.5": 877.9002685287323
+      },
+      "rim fillet": {
+        "peak_MPa": 659.1894124116061,
+        "peak_time_s": 800.0,
+        "steady_takeoff_MPa": 662.0322588144953,
+        "thermal_peak_MPa": 55.26939039986069,
+        "thermal_min_MPa": -0.000414433715141844,
+        "steady_thermal_MPa": 54.9741951887144,
+        "missions": 248260.02837679497,
+        "residual_MPa": -20.092737628951074,
+        "major_share": 1.0,
+        "rainflow_cycles": 9,
+        "missions_dt2.5": 247533.0994035943,
+        "peak_MPa_dt2.5": 659.3991335462096
+      },
+      "web hole": {
+        "peak_MPa": 993.7693584805276,
+        "peak_time_s": 800.0,
+        "steady_takeoff_MPa": 974.883360899126,
+        "thermal_peak_MPa": 170.64982164475433,
+        "thermal_min_MPa": 0.0,
+        "steady_thermal_MPa": 151.7638240633526,
+        "missions": 10248.960972322056,
+        "residual_MPa": -175.10742202709497,
+        "major_share": 1.0,
+        "rainflow_cycles": 8,
+        "missions_dt2.5": 10231.03115980986,
+        "peak_MPa_dt2.5": 994.1368039161076
+      }
+    }
+  },
+  "runtime_s": 85.53524398803711
 }

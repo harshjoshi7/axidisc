@@ -167,3 +167,71 @@ def speed_sweep(rows, path):
     ax.set_title("Estimated life vs. speed", fontsize=9)
     fig.savefig(path)
     plt.close(fig)
+
+
+LOC_STYLE = {"web hole": ("k", "-"), "hub fillet": ("tab:blue", "-"), "rim fillet": ("tab:green", "-"),
+             "bore": ("tab:orange", "-")}
+
+
+def _phases(ax, mission, ymax=None):
+    for k, (t0, t1, name) in enumerate(mission.phases):
+        if k % 2 == 0:
+            ax.axvspan(t0 / 60, t1 / 60, color="0.93", lw=0)
+
+
+def mission_overview(m, mission, path):
+    """Speed and air temperatures, metal temperature spread, and sigma_1 histories."""
+    t = m.time / 60
+    fig, axs = plt.subplots(3, 1, figsize=(7.0, 6.6), sharex=True)
+    ax = axs[0]
+    _phases(ax, mission)
+    ax.plot(t, m.T_rim_gas, color="tab:red", label="rim gas")
+    ax.plot(t, m.T_bore_air, color="tab:blue", label="bore air")
+    ax.set_ylabel("air temperature [°C]")
+    ax2 = ax.twinx()
+    ax2.plot(t, 100 * m.speed, "k--", lw=1, label="speed")
+    ax2.set_ylabel("speed [% of max]")
+    ax2.grid(False)
+    ax.legend(loc="upper right", fontsize=7)
+    for t0, t1, name in mission.phases:
+        if t1 - t0 > 400:
+            ax.text((t0 + t1) / 120, ax.get_ylim()[1] * 0.92, name, ha="center", fontsize=7, color="0.3")
+    ax.set_title("Illustrative flight cycle", fontsize=9)
+
+    ax = axs[1]
+    _phases(ax, mission)
+    for k, col in (("bore", "tab:blue"), ("hub fillet", "tab:purple"), ("rim fillet", "tab:red")):
+        ax.plot(t, m.T_nodes[k], color=col, label=k)
+    ax.plot(t, m.T_spread, "k-", lw=1.8, label="spread (max − min)")
+    ax.set_ylabel("metal temperature [°C]")
+    ax.legend(fontsize=7, ncol=2, loc="upper right")
+
+    ax = axs[2]
+    _phases(ax, mission)
+    for k, h in m.histories.items():
+        c, ls = LOC_STYLE.get(k, ("0.5", "-"))
+        ax.plot(t, h / 1e6, color=c, ls=ls, label=k)
+        ax.axhline(m.steady_takeoff[k] / 1e6, color=c, ls=":", lw=1)
+    ax.set_ylabel("$\\sigma_1$ [MPa]")
+    ax.set_xlabel("time [min]   (dotted: take-off held to thermal steady state)")
+    ax.legend(fontsize=7, ncol=4, loc="upper right")
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def thermal_transient(m, mission, path):
+    t = m.time / 60
+    fig, ax = plt.subplots(figsize=(7.0, 2.6))
+    _phases(ax, mission)
+    for k, h in m.thermal_histories.items():
+        c, _ = LOC_STYLE.get(k, ("0.5", "-"))
+        ax.plot(t, h / 1e6, color=c, label=k)
+        ax.axhline(m.steady_thermal[k] / 1e6, color=c, ls=":", lw=1)
+    ax.axhline(0, color="k", lw=0.6)
+    ax.set_xlabel("time [min]")
+    ax.set_ylabel("thermal-only $\\sigma_1$ [MPa]")
+    ax.set_title("Thermal part of the stress (dotted: steady take-off)", fontsize=9)
+    ax.legend(fontsize=7, ncol=4)
+    fig.savefig(path)
+    plt.close(fig)

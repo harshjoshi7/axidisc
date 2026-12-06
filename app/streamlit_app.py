@@ -99,7 +99,30 @@ FIELDS = {
     "Radial displacement [mm]": (lambda r: r.total.u[:, 0] * 1e3, "viridis", False),
 }
 
-tab1, tab2, tab3, tab4 = st.tabs(["Contours", "Critical locations", "Bore to rim", "About"])
+tab1, tab2, tab3, tab5, tab4 = st.tabs(["Contours", "Critical locations", "Bore to rim", "Flight cycle", "About"])
+
+
+@st.cache_data(max_entries=16, show_spinner="Running the flight cycle (a few seconds)...")
+def run_flight(params):
+    from axidisc.transient import Mission, run_mission
+    geom = g0.with_(a=params["a"], w_hub=params["w_hub"], w_web=params["w_web"],
+                    w_rim=params["w_rim"], R_fillet=params["r_f"])
+    op = OperatingPoint(rpm=params["rpm"], p_rim=params["p_rim"], r_hole=params["r_hole"])
+    mission = Mission()
+    m = run_mission(geom, op, MATERIALS[params["mat"]], mission, dt=5.0)
+    import io
+    from axidisc import plots
+    b1, b2 = io.BytesIO(), io.BytesIO()
+    plots.mission_overview(m, mission, b1)
+    plots.thermal_transient(m, mission, b2)
+    rows = []
+    for k, h in m.histories.items():
+        d = m.damage.get(k)
+        rows.append({"location": k, "peak σ1 [MPa]": round(h.max() / 1e6),
+                     "steady take-off σ1 [MPa]": round(m.steady_takeoff[k] / 1e6),
+                     "thermal part peak / steady [MPa]": f"{m.thermal_histories[k].max() / 1e6:.0f} / {m.steady_thermal[k] / 1e6:.0f}",
+                     "est. flights": ("runout" if d.missions >= 1e7 else f"{d.missions:,.0f}") if d else "n/a"})
+    return b1.getvalue(), b2.getvalue(), rows, float(m.T_spread.max()), m.steady_spread
 
 with tab1:
     field = st.radio("Field", list(FIELDS), horizontal=True)
@@ -165,6 +188,18 @@ with tab3:
     ax.legend()
     st.pyplot(fig, width="stretch")
     plt.close(fig)
+
+with tab5:
+    st.write("One illustrative flight (start, take-off, climb, cruise, descent, shutdown) with transient, "
+             "convective heating. Uses the speed, rim load and geometry from the sidebar; the bore and rim "
+             "temperature sliders do not apply here (the flight has its own air temperatures).")
+    if st.checkbox("Compute flight cycle", value=False):
+        img1, img2, rows, spread, spread_ss = run_flight(params)
+        st.metric("Largest metal temperature spread", f"{spread:.0f} K",
+                  delta=f"{spread - spread_ss:+.0f} K vs steady take-off", delta_color="off")
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+        st.image(img1, width="stretch")
+        st.image(img2, width="stretch")
 
 with tab4:
     st.markdown("""

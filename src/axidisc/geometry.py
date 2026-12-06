@@ -129,6 +129,7 @@ class Mesh:
     rim_edges: np.ndarray      # (k, 3) edge node triples on r = b (bottom -> top)
     bore_edges: np.ndarray     # (k, 3) edge node triples on r = a
     top_order: np.ndarray = field(default=None)  # surface nodes ordered by radius
+    top_edges: np.ndarray = field(default=None)  # (k, 3) edge node triples on z = h(r)
 
 
 def radial_stations(geom, h_coarse: float, h_fine: float, growth: float = 0.25) -> np.ndarray:
@@ -202,5 +203,6 @@ def build_mesh(geom, h_coarse: float = 0.004, h_fine: float = 0.0008, nz: int = 
     top = gid[:, -1]
     rim_edges = np.array([[gid[-1, 2 * k], gid[-1, 2 * k + 1], gid[-1, 2 * k + 2]] for k in range(nz)])
     bore_edges = np.array([[gid[0, 2 * k], gid[0, 2 * k + 1], gid[0, 2 * k + 2]] for k in range(nz)])
+    top_edges = np.array([[gid[2 * k, -1], gid[2 * k + 1, -1], gid[2 * k + 2, -1]] for k in range(nr)])
     return Mesh(nodes, elems, bore, rim, sym[sym >= 0], top[top >= 0], rim_edges, bore_edges,
-                top_order=top)
+                top_order=top, top_edges=top_edges)
