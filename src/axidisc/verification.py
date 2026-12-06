@@ -174,6 +174,44 @@ def b10_fast_thermoelastic():
             "error": float(np.abs(fast - ref).max() / np.abs(ref).max()), "tolerance": 1e-9}
 
 
+def b11_crack_growth():
+    """Paris-law integration for a centre crack against the closed-form cycle count."""
+    from .fracture import K_center, grow, paris_closed_form_center
+    s, a0 = 300.0, 0.38e-3
+    a_c, N_ref = paris_closed_form_center(s, a0)
+    g = grow(lambda a: K_center(s, a), a0)
+    return {"quantity": "cycles a0 -> a_c", "fe_max": g.cycles, "ref_max": N_ref,
+            "error": float(max(abs(g.cycles / N_ref - 1), abs(g.a_crit / a_c - 1))), "tolerance": 1e-4}
+
+
+def _long_shaft():
+    from .shaft import ShaftGeometry, build_shaft_mesh, section_props
+    g = ShaftGeometry(L1=0.40)
+    m = build_shaft_mesh(g, h_fine=0.0004, nr=8)
+    sel = (m.nodes[:, 1] > 0.02) & (m.nodes[:, 1] < 0.15)
+    return g, m, sel, section_props(g), section_props(g, g.r2)
+
+
+def b12_shaft_tension():
+    """Tube under axial force, far from the shoulder: sigma_z = F / A."""
+    from .shaft import solve_axial
+    g, m, sel, (A, J, I), (Ae, Je, _) = _long_shaft()
+    s, _ = solve_axial(m, TI64, 50e3, 0.0, Ae)
+    ref = 50e3 / A
+    return {"quantity": "sigma_z in the tube", "fe_max": float(s[sel, 1].max()), "ref_max": ref,
+            "error": float(np.abs(s[sel, 1] - ref).max() / ref), "tolerance": 1e-4}
+
+
+def b13_shaft_torsion():
+    """Tube under torque, far from the shoulder: tau = T r / J (axisymmetric torsion solver)."""
+    from .shaft import solve_torsion
+    g, m, sel, (A, J, I), (Ae, Je, _) = _long_shaft()
+    t, _ = solve_torsion(m, TI64, 15e3, Je)
+    ref = 15e3 * m.nodes[sel, 0] / J
+    return {"quantity": "tau_theta_z in the tube", "fe_max": float(t[sel, 1].max()), "ref_max": float(ref.max()),
+            "error": float(np.abs(t[sel, 1] - ref).max() / ref.max()), "tolerance": 1e-4}
+
+
 BENCHMARKS = {
     "B1 steady conduction, annulus": b1_conduction,
     "B2 rotating annular disc": b2_rotating_disc,
@@ -185,6 +223,9 @@ BENCHMARKS = {
     "B8 steady conduction with convection": b8_convection_steady,
     "B9 transient cooling, lumped limit": b9_lumped_transient,
     "B10 fast vs reference thermal-stress solver": b10_fast_thermoelastic,
+    "B11 Paris-law crack growth": b11_crack_growth,
+    "B12 shaft under axial force": b12_shaft_tension,
+    "B13 shaft under torque": b13_shaft_torsion,
 }
 
 REFERENCES = {
@@ -198,6 +239,9 @@ REFERENCES = {
     "B8 steady conduction with convection": "T = A + B ln r with Robin conditions",
     "B9 transient cooling, lumped limit": "exponential decay, tau = rho cp V / (h A)",
     "B10 fast vs reference thermal-stress solver": "B4-type solve, identical results",
+    "B11 Paris-law crack growth": "closed-form integral, centre crack",
+    "B12 shaft under axial force": "sigma_z = F / A",
+    "B13 shaft under torque": "tau = T r / J",
 }
 
 

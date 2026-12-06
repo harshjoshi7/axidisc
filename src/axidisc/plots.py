@@ -235,3 +235,101 @@ def thermal_transient(m, mission, path):
     ax.legend(fontsize=7, ncol=4)
     fig.savefig(path)
     plt.close(fig)
+
+
+def crack_growth(dt, kic, path, extra=None):
+    """Crack length against flights for each location (log scale)."""
+    fig, ax = plt.subplots(figsize=(5.6, 3.0))
+    cols = {"web hole": "k", "bore": "tab:orange"}
+    for k, d in dt.items():
+        g = d.growth
+        if g.below_threshold or len(g.N) < 2:
+            continue
+        ax.semilogy(g.N, g.a * 1e3, color=cols.get(k, "0.4"), label=f"{k}: {g.cycles:,.0f} flights to a_c = {g.a_crit*1e3:.2f} mm")
+        ax.plot(g.N[-1], g.a[-1] * 1e3, "o", color=cols.get(k, "0.4"))
+    if extra:
+        for lab, g, ls in extra:
+            ax.semilogy(g.N, g.a * 1e3, color="k", ls=ls, lw=1, label=lab)
+    ax.set_xlabel("flights (0 -> max -> 0 cycles)")
+    ax.set_ylabel("crack length a [mm]")
+    ax.set_title(f"Crack growth from a 0.38 mm flaw to K_max = K_IC ({kic:.0f} MPa√m)", fontsize=9)
+    ax.legend(fontsize=7)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def dt_sensitivity(rows_w, rows_k, path):
+    fig, axs = plt.subplots(1, 2, figsize=(7.0, 2.6))
+    axs[0].semilogy([r[0] for r in rows_w], [r[1] for r in rows_w], "ko-")
+    axs[0].set_xlabel("web half-width [mm]")
+    axs[0].set_ylabel("web hole crack growth [flights]")
+    axs[1].semilogy([r[0] for r in rows_k], [r[1] for r in rows_k], "ko-", label="web hole")
+    axs[1].semilogy([r[0] for r in rows_k], [r[2] for r in rows_k], "s--", color="tab:orange", label="bore")
+    axs[1].set_xlabel("assumed K_IC [MPa√m]")
+    axs[1].legend(fontsize=7)
+    for a in axs:
+        a.grid(alpha=0.3, which="both")
+    fig.suptitle("Damage tolerance sensitivity", fontsize=9)
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def shaft_contour(res, values, label, path, title):
+    m = res.mesh
+    tris = np.array([[e[i] for i in t] for e in m.elems for t in _SPLIT])
+    z, r = m.nodes[:, 1] * 1e3, m.nodes[:, 0] * 1e3
+    n = len(z)
+    tri = mtri.Triangulation(np.r_[z, z], np.r_[r, -r], np.r_[tris, tris[:, ::-1] + n])
+    fig, ax = plt.subplots(figsize=(7.0, 2.8))
+    cs = ax.tricontourf(tri, np.r_[values, values], levels=24, cmap="viridis")
+    fig.colorbar(cs, ax=ax, label=label, shrink=0.9)
+    j = res.fillet_node
+    ax.plot(z[j], r[j], "kx", ms=8, mew=1.6)
+    ax.annotate("fillet", (z[j], r[j]), xytext=(4, 6), textcoords="offset points", fontsize=8)
+    ax.set_aspect("equal")
+    ax.set_xlabel("axial z [mm]")
+    ax.set_ylabel("radius r [mm]")
+    ax.set_title(title, fontsize=9)
+    ax.grid(False)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def shaft_kt(rows, d_mm, path):
+    fig, ax = plt.subplots(figsize=(4.2, 2.8))
+    x = [r["rho_mm"] / d_mm for r in rows]
+    ax.plot(x, [r["Kt_axial"] for r in rows], "ko-", label="axial (also used for bending)")
+    ax.plot(x, [r["Kt_torsion"] for r in rows], "s--", color="tab:blue", label="torsion")
+    ax.set_xlabel("fillet radius / small outer diameter, ρ/d")
+    ax.set_ylabel("stress concentration factor")
+    ax.set_title("Shoulder fillet Kt from FE", fontsize=9)
+    ax.legend(fontsize=7)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def mc_plots(mc, path):
+    fig, axs = plt.subplots(1, 2, figsize=(7.2, 2.9), gridspec_kw={"width_ratios": [1.2, 1]})
+    ax = axs[0]
+    lg = np.log10(mc.life)
+    ax.hist(lg, bins=80, color="0.6", edgecolor="0.4", lw=0.3)
+    for q, lab, ls in ((0.5, "median", "-"), (0.01, "1 in 100", "--"), (0.001, "1 in 1000", ":")):
+        v = np.log10(mc.quantile(q))
+        ax.axvline(v, color="k", ls=ls, lw=1.2, label=f"{lab}: {10**v:,.0f}")
+    ax.axvline(np.log10(mc.life_median_det), color="tab:red", lw=1, label=f"deterministic: {mc.life_median_det:,.0f}")
+    ax.set_xlabel("log10 crack-initiation life [flights]")
+    ax.set_ylabel("samples")
+    ax.legend(fontsize=7)
+    ax = axs[1]
+    names = list(mc.spearman)
+    v = np.array([mc.spearman[k][0] for k in names])
+    order = np.argsort(np.abs(v))
+    ax.barh(np.arange(len(names)), v[order], color="0.5", edgecolor="k")
+    ax.set_yticks(np.arange(len(names)), [names[i] for i in order], fontsize=7)
+    ax.axvline(0, color="k", lw=0.6)
+    ax.set_xlabel("Spearman correlation with log life")
+    fig.suptitle(f"Monte Carlo, {len(mc.life):,} samples", fontsize=9)
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)

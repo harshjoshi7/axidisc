@@ -1,6 +1,6 @@
 # AxiDisc
 
-**Verified axisymmetric thermomechanical finite element analysis of rotating aero-engine discs: steady and transient (flight-cycle) heat transfer, stresses, burst margin, stress concentrations and low-cycle-fatigue (LCF) screening with rainflow counting, plus a parametric sensitivity study and an independent cross-check against CalculiX.** Plain Python (NumPy, SciPy, Matplotlib), about 1,600 lines, no commercial solver.
+**Verified axisymmetric thermomechanical finite element analysis of rotating aero-engine discs: steady and transient (flight-cycle) heat transfer, stresses, burst margin, stress concentrations and low-cycle-fatigue (LCF) screening with rainflow counting, damage-tolerance crack growth, a shaft module, probabilistic (Monte Carlo) life, a parametric sensitivity study and an independent cross-check against CalculiX.** Plain Python (NumPy, SciPy, Matplotlib), about 2,300 lines, no commercial solver.
 
 > **Scope.** Illustrative geometry and flight cycle, public handbook material data, textbook lifing methods. For learning and early design screening only, not an industrial or certification lifing method. Check every result independently.
 
@@ -22,11 +22,14 @@
 | LCF | Neuber correction on the cyclic curve, Smith-Watson-Topper strain-life, crack initiation |
 | Flight cycle | Stress history at every time step, rainflow counting (ASTM E1049), Miner's rule |
 | Study | Mesh convergence, speed sweep, one-at-a-time and Latin hypercube sensitivity (Spearman ranks), Ti-6Al-4V vs Inconel 718 |
+| Damage tolerance | Paris-law crack growth from an assumed flaw at the web hole and bore, critical size from K_IC, inspection interval |
+| Shaft | Hollow stepped shaft: axisymmetric FE for thrust and rotation, axisymmetric torsion solver, shoulder-fillet Kt, Goodman HCF and LCF |
+| Probabilistic life | Monte Carlo (200,000 samples) on loads, temperatures, web tolerance, strength and material scatter; 1-in-1000 life |
 | Cross-check | Design point re-solved in CalculiX 2.24 (CAX8 elements) |
 
 ## Verification
 
-Ten benchmarks run in the test suite:
+Thirteen benchmarks run in the test suite:
 
 | Benchmark | Reference | Error |
 |---|---|---|
@@ -40,8 +43,11 @@ Ten benchmarks run in the test suite:
 | B8 steady conduction with convection | closed form with Robin conditions | 5e-9 |
 | B9 transient cooling of a thin disc | lumped-capacity solution | 0.2 % |
 | B10 fast mission solver | reference solver | 1e-12 |
+| B11 Paris-law crack growth | closed-form integral | 5e-7 |
+| B12 shaft under axial force | σ = F/A | 2e-7 |
+| B13 shaft under torque | τ = T r / J | 3e-12 |
 
-Plus tests of the Neuber and SWT solutions, the Kirsch limits, the average hoop stress identity, rainflow counting on the ASTM E1049 example, and time-step convergence of the flight cycle.
+Plus tests of the Neuber and SWT solutions, the Kirsch limits, the average hoop stress identity, rainflow counting on the ASTM E1049 example, time-step convergence of the flight cycle, the crack-at-hole factor limits, shaft Kt mesh convergence, and Monte Carlo reproducing the deterministic life with zero scatter.
 
 **Independent cross-check:** the design point re-solved in [CalculiX](http://www.dhondt.de/) 2.24 agrees within 0.23 % at the critical locations (max von Mises within 0.08 %, rim growth within 0.005 %, temperatures within 0.001 K). The input decks are in `results/calculix/`.
 
@@ -51,6 +57,10 @@ Plus tests of the Neuber and SWT solutions, the Kirsch limits, the average hoop 
 - **Web thickness** drives life most; **rim (blade) load** drives burst margin most (burst speed ratio 1.53).
 - A larger fillet radius helps only until the web hole takes over: the critical location moves.
 - In the **flight cycle** the metal temperature spread peaks at 239 K during take-off (193 K steady), and thermal stresses overshoot their steady values by up to 16 %. Because speed and blade load dominate, the total peak is only about 2 % above a steady take-off assessment, and the main start-stop cycle causes essentially all the damage.
+
+- **Damage tolerance** changes the verdict on the web holes: an assumed 0.38 mm flaw grows to the critical size in about 230 flights (bore: about 9,200), so the holes need a lower local stress (thicker web, boss) even though their crack-initiation life looked adequate. The result is sensitive to the assumed K_IC, which is shown.
+- **Probabilistic life:** the 1-in-1000 crack-initiation life is about 2,800 flights, 4.8 times below the median; material scatter dominates, then web thickness, blade load and speed.
+- **Shaft:** shoulder fillet Kt = 2.27 (axial) and 1.47 (torsion); Goodman safety factor 1.67 under rotating bending, thrust and torque, with the fillet radius as the main lever.
 
 ![flight cycle](results/figures/mission.png)
 
@@ -66,7 +76,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe scripts\build_report.py
 ```
 
-Interactive app (sliders for speed, temperatures, rim load, geometry and material; live contours, critical locations and a flight-cycle tab):
+Interactive app (sliders for speed, temperatures, rim load, geometry and material; live contours, critical locations, flight cycle, crack growth, shaft and Monte Carlo tabs):
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -e ".[app]"
@@ -94,6 +104,10 @@ print(res.summary())
 
 flight = run_mission()          # default illustrative flight cycle
 print({k: d.missions for k, d in flight.damage.items()})
+
+from axidisc.shaft import analyse_shaft
+from axidisc.probabilistic import monte_carlo
+print(analyse_shaft().Kt_axial, monte_carlo(n=50_000).quantile(0.001))
 ```
 
 ## Code map
@@ -105,22 +119,25 @@ src/axidisc/
   transient.py     convective transient heat transfer and flight-cycle stresses
   rainflow.py      ASTM E1049 rainflow counting
   closed_form.py   reference solutions
-  verification.py  benchmarks B1-B10
+  verification.py  benchmarks B1-B13
   lifing.py        burst, Kirsch, Neuber + SWT, Miner damage
   analysis.py      design-point workflow
   study.py         convergence and sensitivity studies
+  fracture.py      stress intensity factors, Paris-law crack growth, damage tolerance
+  shaft.py         stepped hollow shaft: mesh, axial and torsion solvers, Kt, fatigue
+  probabilistic.py Monte Carlo life and burst margin by unit-load superposition
   calculix.py      CalculiX input export, run and result reading
   plots.py         figures
 ```
 
 ## Limitations
 
-Assumed flight-cycle air temperatures and heat transfer coefficients; temperature-independent properties; estimated strain-life constants (Uniform Material Law) and mean-curve lives without scatter factors; crack initiation only; non-axisymmetric features by analytical factors; no creep, shaft fit or blade attachment detail.
+Assumed flight-cycle air temperatures and heat transfer coefficients; temperature-independent properties; estimated strain-life constants (Uniform Material Law); assumed K_IC, initial flaw and Monte Carlo input distributions; LEFM without notch plasticity or crack closure; non-axisymmetric features (holes, shaft bending) by analytical factors; no creep, shaft fit or blade attachment detail.
 
 ## Planned
 
-- Shaft module (torque, bending, shoulder fillet).
-- Crack growth from the critical location (damage tolerance).
+- 3D solid model of the web hole with a corner crack.
+- Shaft bending with a non-axisymmetric (Fourier) element.
 - Temperature-dependent material data.
 
 ## Licence

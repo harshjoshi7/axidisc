@@ -180,6 +180,69 @@ def main():
                   f"Temperature at the largest spread, t = {mres.t_max_spread / 60:.1f} min (take-off)",
                   "T [degC]", FIG / "mission_T_spread.png", cmap="inferno")
 
+    # 9. damage tolerance (crack growth) ---------------------------------------------------
+    from dataclasses import replace as _rep
+    from axidisc.fracture import TI64_CRACK, assess
+    st, sr = res.locations["web hole"].membrane
+    dt_locs = {"web hole": ("hole", sr / 1e6, st / 1e6), "bore": ("edge", res.locations["bore"].sigma_theta / 1e6)}
+    dt = assess(dt_locs)
+    dt_bi = assess(dt_locs, biaxial=True)["web hole"]
+    rows_w = []
+    for w in (0.008, 0.009, 0.0095, 0.010, 0.011, 0.012):
+        rw = analyse(geom.with_(w_web=w), op)
+        a_t, a_r = rw.locations["web hole"].membrane
+        rows_w.append((w * 1e3, assess({"h": ("hole", a_r / 1e6, a_t / 1e6)})["h"].growth.cycles))
+    rows_k = []
+    for kic in (40, 45, 50, 55, 60, 70):
+        d_k = assess(dt_locs, data=_rep(TI64_CRACK, K_IC=kic))
+        rows_k.append((kic, d_k["web hole"].growth.cycles, d_k["bore"].growth.cycles))
+    out["damage_tolerance"] = {
+        "a0_mm": 0.38, "hole_radius_mm": 4.0, "data": {"C": TI64_CRACK.C, "m": TI64_CRACK.m, "K_IC": TI64_CRACK.K_IC,
+                                                        "dK_th": TI64_CRACK.dK_th},
+        "locations": {k: {"stress_MPa": list(v[1:]), "K0": float(dt[k].growth.K[0]), "a_crit_mm": float(dt[k].growth.a_crit * 1e3),
+                          "cycles": dt[k].growth.cycles, "inspection_interval": dt[k].inspection_interval}
+                      for k, v in dt_locs.items()},
+        "web_hole_biaxial": {"K0": float(dt_bi.growth.K[0]), "a_crit_mm": float(dt_bi.growth.a_crit * 1e3),
+                             "cycles": dt_bi.growth.cycles},
+        "vs_web": rows_w, "vs_KIC": rows_k,
+        "initiation_life": {k: res.locations[k].lcf.cycles for k in dt_locs},
+    }
+    plots.crack_growth(dt, TI64_CRACK.K_IC, FIG / "crack_growth.png",
+                       extra=[("web hole, approx. biaxial correction", dt_bi.growth, "--")])
+    plots.dt_sensitivity(rows_w, rows_k, FIG / "dt_sensitivity.png")
+
+    # 10. shaft -----------------------------------------------------------------------------
+    from axidisc.shaft import ShaftGeometry, ShaftLoads, analyse_shaft, principal_max, full_stress, von_mises3
+    sg, sl_ = ShaftGeometry(), ShaftLoads()
+    sres = analyse_shaft(sg, sl_)
+    kt_rows = []
+    for rho in (0.0015, 0.002, 0.003, 0.004, 0.006, 0.008, 0.010):
+        rr = analyse_shaft(sg.with_(rho=rho), sl_)
+        kt_rows.append({"rho_mm": rho * 1e3, "Kt_axial": rr.Kt_axial, "Kt_torsion": rr.Kt_torsion,
+                        "hcf_safety": rr.hcf_safety})
+    conv_s = [analyse_shaft(sg, sl_, h_fine=h, nr=n).Kt_axial for h, n in ((0.0008, 6), (0.0004, 8), (0.0002, 12), (0.0001, 16))]
+    out["shaft"] = {"geometry": asdict(sg), "loads": asdict(sl_), "nominal_MPa": sres.nominal,
+                    "Kt_axial": sres.Kt_axial, "Kt_torsion": sres.Kt_torsion, "peak_s1_MPa": sres.peak_s1 / 1e6,
+                    "peak_vm_MPa": sres.peak_vm / 1e6, "Se_MPa": sres.Se / 1e6, "hcf_safety": sres.hcf_safety,
+                    "lcf_cycles": sres.lcf.cycles, "kt_vs_rho": kt_rows, "kt_convergence": conv_s,
+                    "elements": len(sres.mesh.elems)}
+    S = full_stress(sres.s_axial, sres.t_torsion)
+    plots.shaft_contour(sres, von_mises3(S) / 1e6, "$\\sigma_{vM}$ [MPa]", FIG / "shaft_vm.png",
+                        "Shaft: von Mises stress under thrust, torque and rotation (mirrored about the axis)")
+    plots.shaft_kt(kt_rows, 2 * sg.r1 * 1e3, FIG / "shaft_kt.png")
+
+    # 11. probabilistic life ----------------------------------------------------------------
+    from axidisc.probabilistic import Scatter, monte_carlo
+    mc = monte_carlo(n=200_000, seed=7)
+    out["probabilistic"] = {
+        "n": len(mc.life), "scatter": asdict(Scatter()), "deterministic": mc.life_median_det,
+        "median": mc.quantile(0.5), "B1": mc.quantile(0.01), "B0.1": mc.quantile(0.001),
+        "critical_share": mc.critical_share, "spearman": mc.spearman,
+        "burst_median": float(np.median(mc.burst_ratio)), "burst_q0.001": float(np.quantile(mc.burst_ratio, 0.001)),
+        "P_burst_below_1.2": float(np.mean(mc.burst_ratio < 1.2)),
+    }
+    plots.mc_plots(mc, FIG / "probabilistic.png")
+
     out["runtime_s"] = time.time() - t0
     (OUT / "results.json").write_text(json.dumps(_clean(out), indent=2))
     print(f"done in {out['runtime_s']:.0f} s")

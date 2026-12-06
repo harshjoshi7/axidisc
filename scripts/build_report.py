@@ -50,6 +50,10 @@ b7 = next(v for v in d["verification"] if v["name"].startswith("B7"))
 cc_path = RES / "calculix_check.json"
 cc = json.loads(cc_path.read_text()) if cc_path.exists() else None
 m_crit = min(msl, key=lambda k: msl[k]["missions"])
+dtt = d["damage_tolerance"]
+dtl = dtt["locations"]
+sh = d["shaft"]
+pr = d["probabilistic"]
 
 
 _fig = [0]
@@ -128,13 +132,13 @@ code {{ font-size: 9pt; }}
 </style></head><body>
 
 <h1>Thermomechanical stress, burst margin and LCF screening of a parametric aero-engine disc</h1>
-<div class="meta">AxiDisc v0.2 · technical report · Harsh Joshi · December 2026 ·
+<div class="meta">AxiDisc v0.3 · technical report · Harsh Joshi · December 2026 ·
 open-source Python axisymmetric FE code, MIT licence</div>
 
 <div class="box"><b>Scope and status.</b> A generic compressor-style disc (illustrative geometry,
 public handbook material data) is analysed with a self-written axisymmetric finite element code,
-including a transient flight cycle. The code is verified against closed-form solutions and cross-checked
-against the independent CalculiX solver. Life values are mean-curve crack-initiation
+including a transient flight cycle, crack growth, a shaft and a probabilistic life study. The code is verified
+against closed-form solutions and cross-checked against the independent CalculiX solver. Life values are mean-curve crack-initiation
 estimates from textbook methods for design screening and teaching; they are not an industrial
 or certification lifing method and contain no proprietary data.</div>
 
@@ -163,6 +167,13 @@ The thermal stress overshoots its steady value by up to {100*max(v['thermal_peak
 and blade load dominate, the total peak stress is only {100*(msl[m_crit]['peak_MPa']/msl[m_crit]['steady_takeoff_MPa']-1):.1f} % above a steady take-off
 assessment at the {m_crit}. Rainflow counting confirms that the main start-stop cycle causes
 {100*msl[m_crit]['major_share']:.0f} % of the damage; estimated life about {msl[m_crit]['missions']:,.0f} flights.</li>
+<li><b>Damage tolerance:</b> from an assumed 0.38 mm flaw, a crack at the web hole reaches the critical size in about
+{dtl['web hole']['cycles']:,.0f} flights (bore: {dtl['bore']['cycles']:,.0f}). The holes are not damage tolerant as designed, although their
+crack-initiation life looked adequate; a thicker web or a boss is needed.</li>
+<li><b>Shaft:</b> the shoulder fillet of a hollow shaft has K<sub>t</sub> = {sh['Kt_axial']:.2f} (axial) and {sh['Kt_torsion']:.2f} (torsion); the
+Goodman safety factor under rotating bending, thrust and torque is {sh['hcf_safety']:.2f}.</li>
+<li><b>Probabilistic life:</b> with assumed scatter in loads, temperatures, web thickness and material, the 1-in-1000 crack-initiation life
+is {pr['B0.1']:,.0f} flights, {pr['median']/pr['B0.1']:.1f} times below the median.</li>
 </ul>
 
 <h2>2. Model</h2>
@@ -331,7 +342,95 @@ convective heating the steady take-off peak at the {m_crit} is {msl[m_crit]['ste
 matters more here than the transient itself.</li>
 </ul>
 
-<h2>8. Conclusions and recommendations</h2>
+<h2>8. Damage tolerance: crack growth from an assumed flaw</h2>
+<p>Sections 5 and 7 estimate when a crack <i>initiates</i>. Critical rotating parts are also assessed for how long an
+undetected flaw takes to grow to failure. Here an initial through crack of a<sub>0</sub> = {dtt['a0_mm']:.2f} mm (assumed) is grown
+with the Paris law under one 0 → max → 0 cycle per flight until K<sub>max</sub> reaches K<sub>IC</sub>.</p>
+<ul>
+<li><b>Crack growth data:</b> Ti-6Al-4V, da/dN = 5.2×10⁻¹² ΔK<sup>2.5</sup> K<sub>max</sub><sup>0.67</sup> (m/cycle, MPa√m; Ritchie et al., bimodal
+forged plate), which for R = 0 is C = {dtt['data']['C']:.1e}, m = {dtt['data']['m']:.2f}. K<sub>IC</sub> = {dtt['data']['K_IC']:.0f} MPa√m is <b>assumed</b>:
+published values for annealed Ti-6Al-4V span roughly 40 to 60 MPa√m, so it is varied below.</li>
+<li><b>Web hole:</b> through crack from one side of the hole (radius {dtt['hole_radius_mm']:.0f} mm, assumed), perpendicular to the
+larger membrane stress σ<sub>r</sub> = {dtl['web hole']['stress_MPa'][0]:.0f} MPa; geometry factor from Tada, Paris and Irwin. The crack-parallel
+σ<sub>θ</sub> = {dtl['web hole']['stress_MPa'][1]:.0f} MPa is ignored (conservative); an approximate biaxial correction is shown for comparison.</li>
+<li><b>Bore:</b> edge crack under the bore hoop stress {dtl['bore']['stress_MPa'][0]:.0f} MPa, through the axial length (conservative
+compared with a real surface or corner crack).</li>
+<li><b>Verification:</b> benchmark B11 checks the numerical integration against the closed-form Paris-law result.</li>
+</ul>
+{img('crack_growth.png', '74%', 'Crack growth from the assumed flaw to the critical size.')}
+<table><tr><th>Location</th><th>K at a<sub>0</sub> [MPa√m]</th><th>Critical size [mm]</th><th>Crack growth [flights]</th>
+<th>Inspection interval (½ of growth)</th><th>Crack-initiation life (Section 5)</th></tr>
+<tr><td>web hole</td><td>{dtl['web hole']['K0']:.1f}</td><td>{dtl['web hole']['a_crit_mm']:.2f}</td><td>{dtl['web hole']['cycles']:,.0f}</td>
+<td>{dtl['web hole']['inspection_interval']:,.0f}</td><td>{dtt['initiation_life']['web hole']:,.0f}</td></tr>
+<tr><td>web hole, approx. biaxial</td><td>{dtt['web_hole_biaxial']['K0']:.1f}</td><td>{dtt['web_hole_biaxial']['a_crit_mm']:.2f}</td>
+<td>{dtt['web_hole_biaxial']['cycles']:,.0f}</td><td>{dtt['web_hole_biaxial']['cycles']/2:,.0f}</td><td></td></tr>
+<tr><td>bore</td><td>{dtl['bore']['K0']:.1f}</td><td>{dtl['bore']['a_crit_mm']:.2f}</td><td>{dtl['bore']['cycles']:,.0f}</td>
+<td>{dtl['bore']['inspection_interval']:,.0f}</td><td>{dtt['initiation_life']['bore']:,.0f}</td></tr></table>
+{img('dt_sensitivity.png', '88%', 'Web-hole crack growth life against web thickness (left) and both locations against the assumed K_IC (right).')}
+<p><b>Finding.</b> The bore is damage tolerant (about {dtl['bore']['cycles']:,.0f} flights from the assumed flaw). The web hole is not: the
+flaw starts at K = {dtl['web hole']['K0']:.0f} MPa√m, close to K<sub>IC</sub>, and reaches the critical size after only about
+{dtl['web hole']['cycles']:,.0f} flights ({dtt['web_hole_biaxial']['cycles']:,.0f} with the approximate biaxial correction). The result is very
+sensitive to K<sub>IC</sub> and to the initial flaw size, because the critical crack is small. Thickening the web is effective:
+{dtt['vs_web'][-1][0]:.0f} mm gives about {dtt['vs_web'][-1][1]:,.0f} flights. The holes therefore need a lower local stress (boss, thicker web,
+different radius) or a smaller detectable flaw before this design is acceptable, even though their crack-initiation life looked adequate.</p>
+<p>Not modelled: notch-root plasticity (the elastic stress at the hole edge exceeds yield, so LEFM is approximate there), crack closure
+and residual stresses, ligaments between neighbouring holes, and crack shape (a corner crack would grow more slowly at first).</p>
+
+<h2>9. Shaft: shoulder fillet stress concentration and fatigue</h2>
+<p>The advert names discs <i>and shafts</i>. A hollow stepped shaft (bore {sh['geometry']['ri']*1e3:.0f} mm, outer radii
+{sh['geometry']['r1']*1e3:.0f} / {sh['geometry']['r2']*1e3:.0f} mm, 45° shoulder with a {sh['geometry']['rho']*1e3:.0f} mm fillet; illustrative) is modelled with
+the same Q8 axisymmetric elements ({sh['elements']} elements).</p>
+<ul>
+<li><b>Axial thrust and rotation</b> use the axisymmetric solver of Section 2. <b>Torque</b> uses a separate axisymmetric torsion
+solution for the circumferential displacement u<sub>θ</sub>(r, z), which decouples from the r-z problem. Benchmarks B12 and B13 check
+σ<sub>z</sub> = F/A and τ = T r/J in the tube.</li>
+<li><b>Bending</b> is not axisymmetric and is not solved by FE; its stress concentration is taken equal to the tension value
+(conservative, since shoulder fillets concentrate bending stress less than tension).</li>
+<li><b>Loads (illustrative):</b> thrust {sh['loads']['F']/1e3:.0f} kN, torque {sh['loads']['T']/1e3:.0f} kN·m, rotating bending
+{sh['loads']['M']/1e3:.0f} kN·m, {sh['loads']['rpm']:.0f} rpm. Nominal stresses in the small section: axial {sh['nominal_MPa']['axial_MPa']:.0f} MPa,
+torsion {sh['nominal_MPa']['torsion_MPa']:.0f} MPa, bending {sh['nominal_MPa']['bending_MPa']:.0f} MPa.</li>
+<li><b>Fatigue:</b> the rotating bending stress is fully reversed once per revolution (high-cycle fatigue), the thrust and torque are steady
+within a flight. Goodman criterion with von Mises combination of the notch stresses (K<sub>f</sub> = K<sub>t</sub>), endurance strength
+S<sub>e</sub> = {sh['Se_MPa']:.0f} MPa at 10⁷ cycles from the same strain-life constants; the flight cycle is also checked for LCF.</li>
+</ul>
+{img('shaft_vm.png', '88%', 'Shaft von Mises stress; the peak is at the shoulder fillet.')}
+{img('shaft_kt.png', '58%', 'Stress concentration factors against fillet radius.')}
+<table><tr><th>Result</th><th>Value</th></tr>
+<tr><td>K<sub>t</sub> axial (and bending, assumed)</td><td>{sh['Kt_axial']:.2f}</td></tr>
+<tr><td>K<sub>ts</sub> torsion</td><td>{sh['Kt_torsion']:.2f}</td></tr>
+<tr><td>peak von Mises at the fillet</td><td>{sh['peak_vm_MPa']:.0f} MPa</td></tr>
+<tr><td>Goodman safety factor (rotating bending + steady thrust/torque)</td><td>{sh['hcf_safety']:.2f}</td></tr>
+<tr><td>LCF, flight cycle</td><td>{life(sh['lcf_cycles'])}</td></tr>
+<tr><td>K<sub>t</sub> mesh check (0.8 / 0.4 / 0.2 / 0.1 mm)</td><td>{' / '.join(f'{k:.3f}' for k in sh['kt_convergence'])}</td></tr></table>
+<p>The torque dominates the fillet stress. The Goodman safety factor is {sh['hcf_safety']:.2f}; it falls to
+{sh['kt_vs_rho'][0]['hcf_safety']:.2f} with a {sh['kt_vs_rho'][0]['rho_mm']:.1f} mm fillet and rises to {sh['kt_vs_rho'][-1]['hcf_safety']:.2f} with
+{sh['kt_vs_rho'][-1]['rho_mm']:.0f} mm, so the fillet radius is the main design lever. K<sub>t</sub> changes by
+{100*abs(sh['kt_convergence'][-1]/sh['kt_convergence'][-2]-1):.1f} % between the two finest meshes, so it is converged to within about half a percent.
+The flight-cycle LCF is not limiting. Notch sensitivity, size and surface-finish factors are not applied.</p>
+
+<h2>10. Probabilistic life</h2>
+<p>A single deterministic life hides scatter. Life-limited parts are declared from a statistically reduced life, not the
+average. Here the crack-initiation life of the disc (Section 5) is propagated through Monte Carlo simulation
+({pr['n']:,} samples). Linearity lets the stress at each location be rebuilt from four unit load cases (speed², rim load, bore and rim
+temperature) solved at three web thicknesses, so each sample costs almost nothing; with zero scatter the method reproduces the
+deterministic life ({pr['deterministic']:,.0f} flights; tested).</p>
+<table><tr><th>Input (assumed distribution)</th><th>Scatter</th></tr>
+<tr><td>maximum speed</td><td>normal, {100*pr['scatter']['rpm_cov']:.0f} % standard deviation (blade load scales with speed²)</td></tr>
+<tr><td>rim (blade) load</td><td>normal, {100*pr['scatter']['p_rim_cov']:.0f} %</td></tr>
+<tr><td>bore and rim temperature</td><td>normal, {pr['scatter']['T_sd']:.0f} K each</td></tr>
+<tr><td>web half-width</td><td>uniform ±{pr['scatter']['w_web_tol']*1e3:.1f} mm</td></tr>
+<tr><td>ultimate strength (burst)</td><td>normal, {100*pr['scatter']['Su_cov']:.0f} %</td></tr>
+<tr><td>material life scatter</td><td>log<sub>10</sub>(N) normal, standard deviation {pr['scatter']['log10_life_sd']}</td></tr></table>
+{img('probabilistic.png', '92%', 'Distribution of crack-initiation life and the inputs that drive it.')}
+<ul>
+<li>Median life {pr['median']:,.0f} flights; 1-in-100 life {pr['B1']:,.0f}; <b>1-in-1000 life {pr['B0.1']:,.0f}</b>, a factor of
+{pr['median']/pr['B0.1']:.1f} below the median. The web hole governs in {100*pr['critical_share']['web hole']:.0f} % of samples.</li>
+<li>Material scatter dominates; among the engineering inputs, web thickness, blade load and speed matter most, temperatures less.</li>
+<li>Burst speed ratio: median {pr['burst_median']:.2f}, 1-in-1000 value {pr['burst_q0.001']:.2f}; no sample fell below 1.2.</li>
+</ul>
+<p>The input distributions are assumptions chosen to show the method; the numbers are not engine data.</p>
+
+<h2>11. Conclusions and recommendations</h2>
 <ol>
 <li>The axial web holes limit life, because the thin web carries a high radial stress from the rim.
 A thicker web or a local boss around the holes, or moving the holes to a lower-stress radius, is the most
@@ -343,16 +442,23 @@ become critical again.</li>
 The transient take-off gradient is larger, but for this disc it raises the peak stress by less than
 {100*max(abs(v['peak_MPa']/v['steady_takeoff_MPa']-1) for v in msl.values())+0.05:.1f} %, so a steady take-off assessment is adequate here.
 The same check should be repeated for any disc with a larger thermal share.</li>
-<li>Next steps: a 3D solid model of the web hole, temperature-dependent material data, and crack growth
-(damage tolerance) from the critical location.</li>
+<li>Damage tolerance, not crack initiation, decides the web-hole design: an assumed 0.38 mm flaw grows to failure in about
+{dtl['web hole']['cycles']:,.0f} flights. Reduce the hole stress (thicker web or local boss) or justify a smaller initial flaw by inspection.</li>
+<li>Declared lives should use a statistically reduced value: the 1-in-1000 initiation life is {pr['B0.1']:,.0f} flights, against a median of
+{pr['median']:,.0f}.</li>
+<li>For the shaft, the fillet radius is the main lever: from {sh['kt_vs_rho'][0]['rho_mm']:.1f} to {sh['kt_vs_rho'][-1]['rho_mm']:.0f} mm the
+Goodman safety factor rises from {sh['kt_vs_rho'][0]['hcf_safety']:.2f} to {sh['kt_vs_rho'][-1]['hcf_safety']:.2f}.</li>
+<li>Next steps: a 3D solid model of the web hole with a corner crack, temperature-dependent material data, and bending of the
+shaft by a non-axisymmetric (Fourier) element.</li>
 </ol>
 
-<h2>9. Limitations</h2>
+<h2>12. Limitations</h2>
 <ul>
 <li>Transient heat transfer uses assumed air temperatures and heat transfer coefficients, not measured or CFD values.</li>
 <li>Temperature-independent material properties; room-temperature data at up to {f(op['T_rim'])} °C overstates strength.</li>
 <li>Estimated (not tested) strain-life constants; mean-curve life without the statistical scatter
-factors used for safe-life declaration; crack initiation only, no crack growth or damage tolerance.</li>
+factors used for safe-life declaration; crack growth uses an assumed K<sub>IC</sub> and initial flaw and linear elastic fracture mechanics.</li>
+<li>Monte Carlo input distributions are assumptions; shaft bending uses the tension K<sub>t</sub> rather than an FE solution.</li>
 <li>Non-axisymmetric features (holes, slots) are handled with an analytical concentration factor, not 3D FE.</li>
 <li>Linear elastic FE with a local Neuber correction; no creep, no shaft interference fit, no blade attachment detail.</li>
 <li>Illustrative geometry and loads; not representative of any specific engine.</li>
@@ -370,6 +476,9 @@ factors used for safe-life declaration; crack initiation only, no crack growth o
 <li>Special Metals Corporation. INCONEL alloy 718, publication SMC-045.</li>
 <li>ASTM E1049-85 (reapproved 2017). Standard Practices for Cycle Counting in Fatigue Analysis. ASTM International.</li>
 <li>Dhondt, G. CalculiX CrunchiX User's Manual, version 2.24. www.dhondt.de.</li>
+<li>Tada, H., Paris, P.C., Irwin, G.R. (2000). The Stress Analysis of Cracks Handbook, 3rd ed. ASME Press.</li>
+<li>Ritchie, R.O., Boyce, B.L., Campbell, J.P., Roder, O. (1998). High-cycle fatigue of turbine engine alloys. Fatigue Symposium, Society of Materials Science, Japan (summary: www2.lbl.gov/ritchie).</li>
+<li>Paris, P., Erdogan, F. (1963). A critical analysis of crack propagation laws. J. Basic Eng. 85.</li>
 </ol>
 </body></html>"""
 

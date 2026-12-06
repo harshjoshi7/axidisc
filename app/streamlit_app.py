@@ -99,7 +99,8 @@ FIELDS = {
     "Radial displacement [mm]": (lambda r: r.total.u[:, 0] * 1e3, "viridis", False),
 }
 
-tab1, tab2, tab3, tab5, tab4 = st.tabs(["Contours", "Critical locations", "Bore to rim", "Flight cycle", "About"])
+tab1, tab2, tab3, tab5, tab6, tab7, tab8, tab4 = st.tabs(
+    ["Contours", "Critical locations", "Bore to rim", "Flight cycle", "Crack growth", "Shaft", "Probabilistic", "About"])
 
 
 @st.cache_data(max_entries=16, show_spinner="Running the flight cycle (a few seconds)...")
@@ -200,6 +201,123 @@ with tab5:
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
         st.image(img1, width="stretch")
         st.image(img2, width="stretch")
+
+with tab6:
+    from dataclasses import replace as _replace
+    from axidisc.fracture import TI64_CRACK, assess
+    st.write("Damage tolerance: an assumed initial flaw is grown with the Paris law (Ti-6Al-4V, Ritchie et al.) "
+             "under one 0 → max → 0 cycle per flight until K_max = K_IC. Stresses come from the disc in the sidebar.")
+    c1_, c2_, c3_ = st.columns(3)
+    a0_mm = c1_.slider("Initial flaw a0 [mm]", 0.1, 1.0, 0.38, 0.02)
+    kic = c2_.slider("Assumed K_IC [MPa√m]", 35, 80, 50, 1)
+    rh = c3_.slider("Hole radius [mm]", 2.0, 8.0, 4.0, 0.5)
+    biax = st.checkbox("Approximate biaxial correction at the hole (less conservative)", value=False)
+    if mat.name.startswith("Ti"):
+        st_, sr_ = locs["web hole"].membrane
+        dtl_ = assess({"web hole": ("hole", sr_ / 1e6, st_ / 1e6), "bore": ("edge", locs["bore"].sigma_theta / 1e6)},
+                      a0=a0_mm / 1e3, data=_replace(TI64_CRACK, K_IC=float(kic)), hole_radius=rh / 1e3, biaxial=biax)
+        rows_ = []
+        fig, ax = plt.subplots(figsize=(8, 3.2))
+        for k, d in dtl_.items():
+            g_ = d.growth
+            rows_.append({"location": k, "K at a0 [MPa√m]": round(float(g_.K[0]), 1),
+                          "critical size [mm]": "already critical" if g_.cycles == 0 else round(g_.a_crit * 1e3, 2),
+                          "flights to failure": "no growth (below threshold)" if g_.below_threshold else f"{g_.cycles:,.0f}",
+                          "inspection interval (½)": "" if g_.below_threshold else f"{d.inspection_interval:,.0f}",
+                          "crack-initiation life": f"{locs[k].lcf.cycles:,.0f}"})
+            if len(g_.N) > 1:
+                ax.semilogy(g_.N, g_.a * 1e3, label=k)
+        ax.set_xlabel("flights")
+        ax.set_ylabel("crack length [mm]")
+        ax.grid(alpha=0.3, which="both")
+        ax.legend()
+        st.dataframe(pd.DataFrame(rows_), hide_index=True, width="stretch")
+        st.pyplot(fig, width="stretch")
+        plt.close(fig)
+        st.caption("LEFM with assumed K_IC and initial flaw; notch plasticity, crack closure and crack shape are not modelled.")
+    else:
+        st.info("Crack growth data are only included for Ti-6Al-4V.")
+
+with tab7:
+    from axidisc.shaft import ShaftGeometry, ShaftLoads, analyse_shaft, full_stress, von_mises3
+    st.write("Hollow stepped shaft with a shoulder fillet: axisymmetric FE for thrust, rotation and torque; "
+             "rotating bending by the tension Kt (conservative). Ti-6Al-4V.")
+    a_, b_, c_ = st.columns(3)
+    ri = a_.slider("Bore radius [mm]", 10.0, 40.0, 30.0, 1.0)
+    r1 = a_.slider("Small outer radius [mm]", 35.0, 55.0, 45.0, 1.0)
+    r2 = a_.slider("Large outer radius [mm]", 50.0, 75.0, 60.0, 1.0)
+    rho = b_.slider("Fillet radius [mm]", 1.0, 10.0, 4.0, 0.5)
+    torque = b_.slider("Torque [kN·m]", 0.0, 30.0, 15.0, 0.5)
+    thrust = b_.slider("Thrust [kN]", 0.0, 150.0, 50.0, 5.0)
+    bend = c_.slider("Rotating bending moment [kN·m]", 0.0, 6.0, 2.0, 0.1)
+    srpm = c_.slider("Shaft speed [rpm]", 0, 15000, 8000, 250)
+
+    @st.cache_data(max_entries=32, show_spinner="Solving the shaft...")
+    def run_shaft(p):
+        g_ = ShaftGeometry(ri=p[0], r1=p[1], r2=p[2], rho=p[3])
+        r_ = analyse_shaft(g_, ShaftLoads(F=p[5], T=p[4], M=p[6], rpm=p[7]))
+        S_ = full_stress(r_.s_axial, r_.t_torsion)
+        return r_, von_mises3(S_)
+
+    try:
+        sres, svm = run_shaft((ri / 1e3, r1 / 1e3, r2 / 1e3, rho / 1e3, torque * 1e3, thrust * 1e3, bend * 1e3, float(srpm)))
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Kt axial", f"{sres.Kt_axial:.2f}")
+        m2.metric("Kt torsion", f"{sres.Kt_torsion:.2f}")
+        m3.metric("Goodman safety factor", f"{sres.hcf_safety:.2f}",
+                  delta="OK" if sres.hcf_safety >= 1.5 else "low", delta_color="normal" if sres.hcf_safety >= 1.5 else "inverse")
+        m4.metric("Peak von Mises", f"{sres.peak_vm / 1e6:.0f} MPa")
+        msh = sres.mesh
+        from axidisc.plots import _SPLIT
+        import matplotlib.tri as mtri
+        tris = np.array([[e[i] for i in t_] for e in msh.elems for t_ in _SPLIT])
+        z_, r_ = msh.nodes[:, 1] * 1e3, msh.nodes[:, 0] * 1e3
+        n_ = len(z_)
+        tri_ = mtri.Triangulation(np.r_[z_, z_], np.r_[r_, -r_], np.r_[tris, tris[:, ::-1] + n_])
+        fig, ax = plt.subplots(figsize=(10, 3.4))
+        cs = ax.tricontourf(tri_, np.r_[svm, svm] / 1e6, levels=24, cmap="viridis")
+        fig.colorbar(cs, ax=ax, label="von Mises [MPa]")
+        ax.set_aspect("equal")
+        ax.set_xlabel("axial z [mm]")
+        ax.set_ylabel("radius r [mm]")
+        st.pyplot(fig, width="stretch")
+        plt.close(fig)
+        st.caption(f"Nominal stresses (small section): axial {sres.nominal['axial_MPa']:.0f} MPa, torsion "
+                   f"{sres.nominal['torsion_MPa']:.0f} MPa, bending {sres.nominal['bending_MPa']:.0f} MPa. "
+                   f"Endurance strength {sres.Se / 1e6:.0f} MPa (10⁷ cycles). Flight-cycle LCF: "
+                   f"{'runout' if sres.lcf.cycles >= 1e7 else f'{sres.lcf.cycles:,.0f} cycles'}.")
+    except (AssertionError, ValueError) as e:
+        st.error(f"Invalid shaft dimensions (radii must increase, fillet must fit): {e}")
+
+with tab8:
+    st.write("Monte Carlo on the disc in the sidebar: scatter in speed, blade load, temperatures, web thickness, "
+             "strength and material life (assumed distributions). Ti-6Al-4V only.")
+    nsamp = st.select_slider("Samples", options=[20_000, 50_000, 100_000, 200_000], value=50_000)
+    if mat.name.startswith("Ti") and st.checkbox("Run Monte Carlo", value=False):
+        @st.cache_data(max_entries=8, show_spinner="Running Monte Carlo...")
+        def run_mc(p, n):
+            from axidisc.probabilistic import monte_carlo
+            geom = g0.with_(a=p["a"], w_hub=p["w_hub"], w_web=p["w_web"], w_rim=p["w_rim"], R_fillet=p["r_f"])
+            op_ = OperatingPoint(rpm=p["rpm"], T_bore=p["t_bore"], T_rim=p["t_rim"], p_rim=p["p_rim"], r_hole=p["r_hole"])
+            mc_ = monte_carlo(n=n, geom=geom, op=op_)
+            import io
+            from axidisc import plots as _pl
+            b = io.BytesIO()
+            _pl.mc_plots(mc_, b)
+            return (b.getvalue(), mc_.quantile(0.5), mc_.quantile(0.01), mc_.quantile(0.001), mc_.life_median_det,
+                    float(np.quantile(mc_.burst_ratio, 0.001)), mc_.critical_share)
+
+        try:
+            img_, med, b1, b01, det, bq, share = run_mc(params, nsamp)
+            q1, q2, q3, q4 = st.columns(4)
+            q1.metric("Deterministic life", f"{det:,.0f}")
+            q2.metric("Median life", f"{med:,.0f}")
+            q3.metric("1-in-1000 life", f"{b01:,.0f}", delta=f"÷{med / b01:.1f} vs median", delta_color="off")
+            q4.metric("Burst ratio, 1-in-1000", f"{bq:.2f}")
+            st.image(img_, width="stretch")
+            st.caption("Governing location share: " + ", ".join(f"{k} {100 * v:.0f} %" for k, v in share.items()))
+        except (AssertionError, ValueError) as e:
+            st.error(f"Geometry outside the valid range for the ±0.3 mm web tolerance: {e}")
 
 with tab4:
     st.markdown("""
