@@ -1,0 +1,9 @@
+# Dependencies for the hosted Streamlit app (Streamlit Community Cloud reads this
+# file because it sits next to streamlit_app.py). Versions match the local
+# environment the app was tested with. The app loads the axidisc package from
+# ../src itself, so the package is not installed here.
+streamlit==1.68.0
+numpy==2.5.5
+scipy==1.18.1
+matplotlib==3.11.2
+pandas==3.1.2
