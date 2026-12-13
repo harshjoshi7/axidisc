@@ -21,7 +21,8 @@ from axidisc.study import (PARAMS, latin_hypercube, mesh_convergence, nominal_va
                            one_at_a_time)
 from axidisc.verification import BENCHMARKS, run_benchmark  # noqa: E402
 
-OUT = ROOT / "results"
+# --out DIR writes everything to DIR instead of results/ (keeps the tracked results untouched)
+OUT = Path(sys.argv[sys.argv.index("--out") + 1]).resolve() if "--out" in sys.argv else ROOT / "results"
 FIG = OUT / "figures"
 FIG.mkdir(parents=True, exist_ok=True)
 
@@ -219,11 +220,11 @@ def main():
     for rho in (0.0015, 0.002, 0.003, 0.004, 0.006, 0.008, 0.010):
         rr = analyse_shaft(sg.with_(rho=rho), sl_)
         kt_rows.append({"rho_mm": rho * 1e3, "Kt_axial": rr.Kt_axial, "Kt_torsion": rr.Kt_torsion,
-                        "hcf_safety": rr.hcf_safety})
+                        "hcf_safety": rr.hcf_safety, "hcf_state": rr.hcf_state})
     conv_s = [analyse_shaft(sg, sl_, h_fine=h, nr=n).Kt_axial for h, n in ((0.0008, 6), (0.0004, 8), (0.0002, 12), (0.0001, 16))]
     out["shaft"] = {"geometry": asdict(sg), "loads": asdict(sl_), "nominal_MPa": sres.nominal,
                     "Kt_axial": sres.Kt_axial, "Kt_torsion": sres.Kt_torsion, "peak_s1_MPa": sres.peak_s1 / 1e6,
-                    "peak_vm_MPa": sres.peak_vm / 1e6, "Se_MPa": sres.Se / 1e6, "hcf_safety": sres.hcf_safety,
+                    "peak_vm_MPa": sres.peak_vm / 1e6, "Se_MPa": sres.Se / 1e6, "hcf_safety": sres.hcf_safety, "hcf_state": sres.hcf_state,
                     "lcf_cycles": sres.lcf.cycles, "kt_vs_rho": kt_rows, "kt_convergence": conv_s,
                     "elements": len(sres.mesh.elems)}
     S = full_stress(sres.s_axial, sres.t_torsion)

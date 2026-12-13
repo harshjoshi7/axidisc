@@ -1,4 +1,4 @@
-﻿"""Transient thermal and thermomechanical analysis of a flight cycle (mission).
+"""Transient thermal and thermomechanical analysis of a flight cycle (mission).
 
 Heat transfer:   C dT/dt + (K + H) T = F_conv(t)
     C: heat capacity  int rho cp N N^T dV
@@ -211,9 +211,29 @@ class MissionResult:
     mesh: Mesh = None
 
 
+def mission_times(t_end: float, dt: float) -> np.ndarray:
+    """Output times 0, dt, 2 dt, ... ending exactly at t_end: when dt does not divide the mission
+    the last step is shorter (it used to stop up to dt short of the end, e.g. 8996 s for dt = 13).
+    For dt dividing t_end this is identical to the previous np.arange(0, t_end + dt/2, dt)."""
+    if not (np.isfinite(dt) and dt > 0):
+        raise ValueError(f"time step dt must be a positive finite number of seconds (got {dt})")
+    if not (np.isfinite(t_end) and t_end > 0):
+        raise ValueError(f"mission duration must be positive (got {t_end})")
+    if dt > t_end:
+        raise ValueError(f"time step dt = {dt} s is longer than the mission ({t_end} s)")
+    n = int(np.floor(t_end / dt + 1e-9))
+    times = np.arange(n + 1) * float(dt)
+    if times[-1] > t_end:                      # within the 1e-9 tolerance: land on the end exactly
+        times[-1] = t_end
+    elif t_end - times[-1] > 1e-9 * t_end:
+        times = np.append(times, float(t_end))
+    return times
+
+
 def run_mission(geom: DiscGeometry = DiscGeometry(), op: OperatingPoint = OperatingPoint(),
                 mat: Material = TI64, mission: Mission = Mission(), dt: float = 5.0,
                 h_coarse=0.003, h_fine=0.0004, nz=8, z_bias=1.6) -> MissionResult:
+    op.validate()
     mesh = build_mesh(geom, h_coarse, h_fine, nz, z_bias)
     nodes = mesh.nodes
     ths = thermal_system(mesh, mat, mission, geom.a, geom.b)
@@ -231,10 +251,17 @@ def run_mission(geom: DiscGeometry = DiscGeometry(), op: OperatingPoint = Operat
     r_col = r_cols[np.argmin(np.abs(r_cols - op.r_hole))]
     hole_nodes = np.where(np.isclose(nodes[:, 0], r_col))[0]
 
-    times = np.arange(0.0, mission.t[-1] + 0.5 * dt, dt)
+    times = mission_times(mission.t[-1], dt)
     nt = len(times)
-    A = (ths.C / dt + ths.K + ths.H).tocsc()
-    lu_T = spla.splu(A)
+    # backward Euler (C/h + K + H) T_i = C T_{i-1} / h + f(t_i); one factorisation per distinct step h
+    # (the regular dt and, when dt does not divide the mission, the shorter final step)
+    _lu = {}
+
+    def lu_for(h):
+        key = round(h, 12)
+        if key not in _lu:
+            _lu[key] = spla.splu((ths.C / h + ths.K + ths.H).tocsc())
+        return _lu[key]
     T = np.full(len(nodes), mission.T_bore_air[0], dtype=float)
 
     region_s1 = {k: np.zeros((nt, len(v))) for k, v in regions.items()}
@@ -248,7 +275,8 @@ def run_mission(geom: DiscGeometry = DiscGeometry(), op: OperatingPoint = Operat
     T_store = np.zeros((nt, len(nodes)))
     for i, t in enumerate(times):
         if i > 0:
-            T = lu_T.solve(ths.C @ T / dt + ths.load(tr_[i], tb_[i]))
+            h = times[i] - times[i - 1]
+            T = lu_for(h).solve(ths.C @ T / h + ths.load(tr_[i], tb_[i]))
         S_th, _ = te.thermal_stress(T)
         S = sp_[i] ** 2 * S_mech + S_th
         s1 = _principal_max(S)

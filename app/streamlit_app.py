@@ -239,7 +239,7 @@ with tab6:
         st.info("Crack growth data are only included for Ti-6Al-4V.")
 
 with tab7:
-    from axidisc.shaft import ShaftGeometry, ShaftLoads, analyse_shaft, full_stress, von_mises3
+    from axidisc.shaft import ShaftGeometry, ShaftLoads, analyse_shaft, full_stress, von_mises3, HCF_NO_DEMAND
     st.write("Hollow stepped shaft with a shoulder fillet: axisymmetric FE for thrust, rotation and torque; "
              "rotating bending by the tension Kt (conservative). Ti-6Al-4V.")
     a_, b_, c_ = st.columns(3)
@@ -264,8 +264,12 @@ with tab7:
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Kt axial", f"{sres.Kt_axial:.2f}")
         m2.metric("Kt torsion", f"{sres.Kt_torsion:.2f}")
-        m3.metric("Goodman safety factor", f"{sres.hcf_safety:.2f}",
-                  delta="OK" if sres.hcf_safety >= 1.5 else "low", delta_color="normal" if sres.hcf_safety >= 1.5 else "inverse")
+        if sres.hcf_state == HCF_NO_DEMAND:
+            m3.metric("Goodman safety factor", "no demand", delta="no fatigue load", delta_color="off",
+                      help="Bending, thrust and torque are all zero, so there is no high-cycle fatigue demand to assess.")
+        else:
+            m3.metric("Goodman safety factor", sres.hcf_text(),
+                      delta="OK" if sres.hcf_safety >= 1.5 else "low", delta_color="normal" if sres.hcf_safety >= 1.5 else "inverse")
         m4.metric("Peak von Mises", f"{sres.peak_vm / 1e6:.0f} MPa")
         msh = sres.mesh
         from axidisc.plots import _SPLIT

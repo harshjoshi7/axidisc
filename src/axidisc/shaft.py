@@ -1,4 +1,4 @@
-﻿"""Hollow stepped shaft with a shoulder fillet: axisymmetric FE for axial load, rotation and
+"""Hollow stepped shaft with a shoulder fillet: axisymmetric FE for axial load, rotation and
 torque, stress concentration factors, and fatigue checks.
 
 Geometry (illustrative): bore radius ri, small outer radius r1, large outer radius r2, a 45 deg
@@ -35,7 +35,7 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from .fem import GAUSS3, TWO_PI, _EXTRAP, _GAUSS2_SHAPES, _SHAPES, _geom, elasticity_matrix
-from .geometry import Mesh
+from .geometry import Mesh, require, require_finite
 from .lifing import lcf_life
 from .materials import TI64, Material
 
@@ -69,9 +69,12 @@ class ShaftGeometry:
         return self.z_cone_end + self.L2
 
     def validate(self):
-        assert 0 < self.ri < self.r1 < self.r2 and self.rho > 0
+        require_finite(self)
+        require(0 < self.ri < self.r1 < self.r2 and self.rho > 0, "shaft needs 0 < ri < r1 < r2 and fillet radius rho > 0")
+        require(self.L1 > 0 and self.L2 > 0, "shaft section lengths L1, L2 must be > 0")
+        require(0 < self.shoulder_deg < 90, "shoulder cone angle must be between 0 and 90 deg")
         z0, z1, *_ = self._fillet()
-        assert z0 > 0.3 * self.L1 and z1 < self.z_cone_end, "fillet too large"
+        require(z0 > 0.3 * self.L1 and z1 < self.z_cone_end, "fillet too large")
 
     def R(self, z):
         z = np.asarray(z, float)
@@ -280,6 +283,17 @@ class ShaftLoads:
     rpm: float = 8000.0
 
 
+# Reference loads for the stress concentration solves. Kt is a property of the geometry: it is
+# found from these nonzero unit cases and the actual stresses are the reference fields scaled by
+# the actual loads (the solves are linear), so zero thrust or zero torque never gives 0/0.
+REF_F = 50e3     # N
+REF_T = 15e3     # N m
+
+# hcf_state values
+HCF_ASSESSED = "assessed"
+HCF_NO_DEMAND = "no fatigue demand"   # bending, thrust and torque all zero: Goodman n is infinite
+
+
 @dataclass
 class ShaftResult:
     mesh: Mesh
@@ -289,11 +303,16 @@ class ShaftResult:
     Kt_torsion: float
     nominal: dict
     fillet_node: int
-    hcf_safety: float
+    hcf_safety: float         # math.inf when hcf_state == HCF_NO_DEMAND
     Se: float
     lcf: object
     peak_s1: float
     peak_vm: float
+    hcf_state: str = HCF_ASSESSED
+
+    def hcf_text(self, fmt="{:.2f}"):
+        """Safety factor for display and export: a number, or the explicit no-demand state."""
+        return HCF_NO_DEMAND if self.hcf_state == HCF_NO_DEMAND else fmt.format(self.hcf_safety)
 
 
 def section_props(g: ShaftGeometry, ro: float = None):
@@ -306,22 +325,31 @@ def section_props(g: ShaftGeometry, ro: float = None):
 
 def analyse_shaft(g: ShaftGeometry = ShaftGeometry(), loads: ShaftLoads = ShaftLoads(),
                   mat: Material = TI64, h_fine=0.0002, nr=12) -> ShaftResult:
+    for name in ("F", "T", "M", "rpm"):
+        v = getattr(loads, name)
+        if not np.isfinite(v):
+            raise ValueError(f"shaft load {name} must be finite (got {v})")
+    if loads.rpm < 0:
+        raise ValueError(f"shaft speed must be >= 0 rpm (got {loads.rpm})")
     m = build_shaft_mesh(g, h_fine=h_fine, nr=nr)
     A, J, I = section_props(g)
     A_end, J_end, _ = section_props(g, g.r2)  # loads act on the end face of the large section
-    s_ax, _ = solve_axial(m, mat, loads.F, 0.0, A_end)
-    t_to, _ = solve_torsion(m, mat, loads.T, J_end)
+    # unit (reference) solves: Kt from these, actual fields by linear scaling
+    s_ax_ref, _ = solve_axial(m, mat, REF_F, 0.0, A_end)
+    t_to_ref, _ = solve_torsion(m, mat, REF_T, J_end)
     lo, hi = g.fine_zone()
     out = m.top_order
     zone = out[(m.nodes[out, 1] >= lo - 0.5 * (hi - lo)) & (m.nodes[out, 1] <= hi + 0.5 * (hi - lo))]
+    j_ax = zone[np.argmax(s_ax_ref[zone, 1])]
+    Kt_a = float(s_ax_ref[j_ax, 1] / (REF_F / A))
+    tz = np.abs(t_to_ref[:, 1])
+    j_t = zone[np.argmax(tz[zone])]
+    Kt_s = float(np.hypot(t_to_ref[j_t, 0], t_to_ref[j_t, 1]) / (REF_T * g.r1 / J))
+    s_ax = s_ax_ref * (loads.F / REF_F)
+    t_to = t_to_ref * (loads.T / REF_T)
     sig_ax_nom = loads.F / A
     tau_nom = loads.T * g.r1 / J
     sig_b_nom = loads.M * g.r1 / I
-    j_ax = zone[np.argmax(s_ax[zone, 1])]
-    Kt_a = float(s_ax[j_ax, 1] / sig_ax_nom)
-    tz = np.abs(t_to[:, 1])
-    j_t = zone[np.argmax(tz[zone])]
-    Kt_s = float(np.hypot(t_to[j_t, 0], t_to[j_t, 1]) / tau_nom)
     # flight-cycle peak (axial + torque + rotation), combined stress state
     if loads.rpm:
         s_rot, _ = solve_axial(m, mat, 0.0, loads.rpm * np.pi / 30, A_end)
@@ -334,10 +362,14 @@ def analyse_shaft(g: ShaftGeometry = ShaftGeometry(), loads: ShaftLoads = ShaftL
     j = zone[np.argmax(s1[zone])]
     sl = mat.strain_life
     Se = sl.sigma_f * (2e7) ** sl.b
-    sa = Kt_a * sig_b_nom              # bending Kt taken equal to axial Kt (conservative)
+    sa = abs(Kt_a * sig_b_nom)         # bending Kt taken equal to axial Kt (conservative); amplitude >= 0
     sm = np.sqrt((Kt_a * sig_ax_nom) ** 2 + 3 * (Kt_s * tau_nom) ** 2)
-    n_hcf = 1.0 / (sa / Se + sm / mat.Su)
+    demand = sa / Se + sm / mat.Su
+    if demand > 0:
+        n_hcf, state = 1.0 / demand, HCF_ASSESSED
+    else:                              # no bending, thrust or torque: nothing to assess in HCF
+        n_hcf, state = float("inf"), HCF_NO_DEMAND
     lcf = lcf_life(float(s1[j]), mat)
     return ShaftResult(m, s_tot, t_to, Kt_a, Kt_s,
                        {"axial_MPa": sig_ax_nom / 1e6, "torsion_MPa": tau_nom / 1e6, "bending_MPa": sig_b_nom / 1e6},
-                       int(j), float(n_hcf), float(Se), lcf, float(s1[j]), float(vm[zone].max()))
+                       int(j), float(n_hcf), float(Se), lcf, float(s1[j]), float(vm[zone].max()), state)

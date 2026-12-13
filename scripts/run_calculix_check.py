@@ -1,9 +1,16 @@
 """Cross-check the design point against CalculiX. Needs the ccx executable:
 set CCX to its path, or pass --ccx. Writes results/calculix_check.json and a figure.
-The CalculiX input decks are written to results/calculix/ for inspection."""
+The CalculiX input decks are written to results/calculix/ for inspection.
+
+CalculiX runs in a temporary folder. Only after it has succeeded are the two input decks copied
+to <out>/calculix/ and calculix_check.json and the figure written, so a failed run leaves the
+previous results untouched and no other file in <out>/calculix/ is ever removed.
+--out writes somewhere else (default: results/, the tracked reference)."""
 import argparse
 import json
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,14 +31,18 @@ from axidisc.transient import _principal_max, _von_mises  # noqa: E402
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ccx", default=None)
+    ap.add_argument("--out", default=str(ROOT / "results"), help="output folder (default results/)")
     args = ap.parse_args()
+    out_dir = Path(args.out)
     res = analyse()
     m, a = res.mesh, res.total.stress
-    work = ROOT / "results" / "calculix"
-    T, U, S = cross_check(m, TI64, OperatingPoint(), work, args.ccx)
-    for f in work.iterdir():  # keep only the input decks, not solver output
-        if f.suffix != ".inp":
-            f.unlink()
+    with tempfile.TemporaryDirectory(prefix="axidisc_ccx_") as tmp:
+        work = Path(tmp)
+        T, U, S = cross_check(m, TI64, OperatingPoint(), work, args.ccx)   # raises on any solver failure
+        decks = out_dir / "calculix"
+        decks.mkdir(parents=True, exist_ok=True)
+        for name in ("disc_thermal.inp", "disc_static.inp"):            # keep the input decks for inspection
+            shutil.copy2(work / name, decks / name)
 
     rows = {}
     for name, loc in res.locations.items():
@@ -57,7 +68,7 @@ def main():
         "calculix_version": "2.24 (conda-forge build)",
         "element": "CAX8",
     }
-    (ROOT / "results" / "calculix_check.json").write_text(json.dumps(out, indent=2))
+    (out_dir / "calculix_check.json").write_text(json.dumps(out, indent=2))
 
     # figure: upper-surface max principal stress along the radius, both codes
     top = m.top_order
@@ -70,7 +81,8 @@ def main():
     ax.set_title("Independent cross-check: surface stress, design point", fontsize=9)
     ax.grid(alpha=0.3)
     ax.legend(fontsize=8)
-    fig.savefig(ROOT / "results" / "figures" / "calculix_check.png", dpi=200, bbox_inches="tight")
+    (out_dir / "figures").mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_dir / "figures" / "calculix_check.png", dpi=200, bbox_inches="tight")
     print(json.dumps(out, indent=2))
 
 

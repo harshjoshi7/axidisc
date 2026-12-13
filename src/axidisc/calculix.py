@@ -89,35 +89,101 @@ def find_ccx(ccx: str | None = None) -> str:
     return exe
 
 
-def run(job: Path, ccx: str | None = None, threads: int = 4) -> subprocess.CompletedProcess:
+class CalculixError(RuntimeError):
+    """CalculiX did not finish this job cleanly (failed, timed out, or left no complete output)."""
+
+
+def _frd_complete(path: Path) -> bool:
+    """An .frd that CalculiX finished writing ends with the ' 9999' end-of-file record."""
+    with open(path, "rb") as f:
+        f.seek(0, os.SEEK_END)
+        f.seek(max(0, f.tell() - 256))
+        tail = f.read().decode("ascii", "replace").rstrip().splitlines()
+    return bool(tail) and tail[-1].strip() == "9999"
+
+
+def run(job: Path, ccx: str | None = None, threads: int = 4, timeout: float = 600) -> subprocess.CompletedProcess:
+    """Run CalculiX on job.inp in its folder. Succeeds only if ccx exits with code 0, reports no
+    *ERROR, and writes a complete .frd for this run: an .frd left by an earlier run is deleted
+    first, so it can never be read as this job's result."""
+    job = Path(job)
     exe = find_ccx(ccx)
     env = dict(os.environ, OMP_NUM_THREADS=str(threads), CCX_NPROC_EQUATION_SOLVER=str(threads))
     lib = Path(exe).parent.parent  # conda layout: Library/bin/ccx.exe, DLLs in bin and mingw-w64/bin
     env["PATH"] = os.pathsep.join([str(lib / "bin"), str(lib / "mingw-w64" / "bin"), env.get("PATH", "")])
-    out = subprocess.run([exe, "-i", job.stem], cwd=job.parent, env=env, capture_output=True, text=True,
-                         timeout=600)
-    if not (job.parent / f"{job.stem}.frd").exists():
-        raise RuntimeError(f"CalculiX failed:\n{out.stdout[-2000:]}\n{out.stderr[-2000:]}")
+    frd = job.parent / f"{job.stem}.frd"
+    for old in (frd, job.parent / f"{job.stem}.dat", job.parent / f"{job.stem}.sta"):
+        if old.exists():
+            old.unlink()
+    try:
+        out = subprocess.run([exe, "-i", job.stem], cwd=job.parent, env=env, capture_output=True, text=True,
+                             timeout=timeout)
+    except subprocess.TimeoutExpired as e:
+        raise CalculixError(f"CalculiX timed out after {timeout:g} s on {job.name}") from e
+    tail = f"\n{(out.stdout or '')[-2000:]}\n{(out.stderr or '')[-2000:]}"
+    if out.returncode != 0:
+        raise CalculixError(f"CalculiX exited with code {out.returncode} on {job.name}:{tail}")
+    if "*ERROR" in (out.stdout or "") or "*ERROR" in (out.stderr or ""):
+        raise CalculixError(f"CalculiX reported an error on {job.name}:{tail}")
+    if not frd.exists():
+        raise CalculixError(f"CalculiX wrote no result file for {job.name}:{tail}")
+    if not _frd_complete(frd):
+        raise CalculixError(f"CalculiX result file {frd.name} is incomplete (no end record):{tail}")
     return out
 
 
 def read_frd(path: Path, block: str, n_nodes: int, ncomp: int) -> np.ndarray:
     """Read the last nodal result block named `block` (e.g. NDTEMP, DISP, STRESS) from an
-    ASCII .frd file. Values use the fixed format: code(3) node(10) values(12 each)."""
+    ASCII .frd file. Values use the fixed format: code(3) node(10) values(12 each).
+
+    The block must be complete and consistent: it must declare at least `ncomp` components,
+    end with a ' -3' record, give every node 1..n_nodes exactly once, and hold finite numbers.
+    Anything else (truncated, malformed, duplicate or missing nodes) raises ValueError rather
+    than returning NaN-filled or partial results."""
+    path = Path(path)
     out = np.full((n_nodes, ncomp), np.nan)
     lines = path.read_text().splitlines()
-    starts = [i for i, l in enumerate(lines) if l.startswith(" -4") and l.split()[1] == block]
+    starts = [i for i, l in enumerate(lines) if l.startswith(" -4") and len(l.split()) > 1 and l.split()[1] == block]
     if not starts:
         raise ValueError(f"block {block} not in {path}")
+    head = lines[starts[-1]].split()
+    try:
+        declared = int(head[2])
+    except (IndexError, ValueError):
+        raise ValueError(f"{path.name}: malformed header for block {block}: {lines[starts[-1]]!r}") from None
+    if declared < ncomp:
+        raise ValueError(f"{path.name}: block {block} has {declared} components, {ncomp} requested")
+    seen = np.zeros(n_nodes, dtype=bool)
     i = starts[-1] + 1
-    while not lines[i].startswith(" -1"):
-        i += 1
-    while lines[i].startswith(" -1"):
+    ended = False
+    while i < len(lines):
         l = lines[i]
-        node = int(l[3:13])
-        vals = [float(l[13 + 12 * k:25 + 12 * k]) for k in range(ncomp)]
-        out[node - 1] = vals
+        if l.startswith(" -3"):
+            ended = True
+            break
+        if l.startswith(" -1"):
+            try:
+                node = int(l[3:13])
+                vals = [float(l[13 + 12 * k:25 + 12 * k]) for k in range(ncomp)]
+            except ValueError:
+                raise ValueError(f"{path.name}: malformed {block} record at line {i + 1}: {l!r}") from None
+            if not 1 <= node <= n_nodes:
+                raise ValueError(f"{path.name}: {block} node {node} outside 1..{n_nodes}")
+            if seen[node - 1]:
+                raise ValueError(f"{path.name}: {block} node {node} appears twice")
+            seen[node - 1] = True
+            out[node - 1] = vals
+        elif not l.startswith(" -5") and not l.startswith(" -2"):
+            raise ValueError(f"{path.name}: block {block} is truncated or malformed (unexpected record at line {i + 1}: {l!r})")
         i += 1
+    if not ended:
+        raise ValueError(f"{path.name}: block {block} is truncated (no end record)")
+    if not seen.all():
+        miss = np.flatnonzero(~seen)
+        raise ValueError(f"{path.name}: block {block} has no values for {len(miss)} of {n_nodes} nodes "
+                         f"(first missing node {miss[0] + 1})")
+    if not np.isfinite(out).all():
+        raise ValueError(f"{path.name}: block {block} contains non-finite values")
     return out
 
 

@@ -23,6 +23,20 @@ from typing import Callable, List, Tuple
 import numpy as np
 
 
+def require(cond, msg: str):
+    """Input check that stays active with python -O (unlike assert)."""
+    if not cond:
+        raise ValueError(msg)
+
+
+def require_finite(obj):
+    """Every numeric dataclass field of obj must be a finite number."""
+    from dataclasses import fields
+    for f in fields(obj):
+        v = getattr(obj, f.name)
+        if isinstance(v, (int, float, np.floating, np.integer)) and not isinstance(v, bool) and not np.isfinite(v):
+            raise ValueError(f"{type(obj).__name__}.{f.name} must be a finite number (got {v})")
+
 @dataclass(frozen=True)
 class DiscGeometry:
     a: float = 0.050        # bore radius [m]
@@ -53,13 +67,16 @@ class DiscGeometry:
         return rc - t, rc + t * np.cos(phi), rc - t, self.w_web + self.R_fillet
 
     def validate(self) -> None:
-        assert 0 < self.a < self.r1 < self.r1 + self.L1 < self.r2 - self.L2 < self.r2 < self.b
-        assert self.w_hub > self.w_web > 0 and self.w_rim > self.w_web
-        assert self.R_fillet > 0
+        """ValueError (not assert, so it also runs with python -O) for an impossible profile."""
+        require_finite(self)
+        require(0 < self.a < self.r1 < self.r1 + self.L1 < self.r2 - self.L2 < self.r2 < self.b,
+                "radii must satisfy 0 < a < r1 < r1 + L1 < r2 - L2 < r2 < b")
+        require(self.w_hub > self.w_web > 0 and self.w_rim > self.w_web, "widths must satisfy w_hub > w_web > 0 and w_rim > w_web")
+        require(self.R_fillet > 0, "fillet radius must be > 0")
         h0, h1, *_ = self._fillet("hub")
         r0, r1_, *_ = self._fillet("rim")
-        assert h0 > self.r1 and r1_ < self.r2, "fillet too large for taper"
-        assert self._fillet("hub")[1] < r0, "fillets overlap on the web"
+        require(h0 > self.r1 and r1_ < self.r2, "fillet too large for taper")
+        require(self._fillet("hub")[1] < r0, "fillets overlap on the web")
 
     # ----- profile ---------------------------------------------------------------------
     def h(self, r: np.ndarray) -> np.ndarray:
@@ -115,7 +132,8 @@ class UniformDisc:
         return []
 
     def validate(self):
-        assert 0 < self.a < self.b and self.H > 0
+        require_finite(self)
+        require(0 < self.a < self.b and self.H > 0, "uniform disc needs 0 < a < b and H > 0")
 
 
 @dataclass

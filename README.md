@@ -130,6 +130,15 @@ src/axidisc/
   plots.py         figures
 ```
 
+## Input and solver checks
+
+- **Shaft:** Kt is computed from reference load cases (50 kN thrust, 15 kN·m torque). The stresses are scaled by the actual loads, so zero thrust or zero torque gives finite results. With bending, thrust and torque all zero, the Goodman check reports `no fatigue demand` instead of a number.
+- **Flight-cycle transient:** the mission always ends at its last time point. When dt does not divide the mission, the final step is shorter and uses its own matrix. dt must be positive and no longer than the mission.
+- **CalculiX:** a run counts only if ccx exits with code 0, prints no `*ERROR` and writes a complete .frd. Any earlier .frd is deleted before the run. Result blocks must list every node once, with finite values. Truncated, malformed or duplicate records raise an error.
+- `scripts/run_study.py --out DIR` writes all outputs to DIR and leaves the tracked `results/` unchanged.
+
+- Disc, uniform-disc and shaft geometry and the operating point (speed, temperatures, rim load, hole radius) are checked with explicit `ValueError`s. The checks still run with `python -O`, which skips `assert`. They catch NaN or infinite values, impossible radii, lengths and fillets, shoulder angles outside 0–90°, negative speed or rim load, and temperatures at or below absolute zero.
+- `scripts/run_calculix_check.py` runs CalculiX in a temporary folder. Only after a successful run does it copy the two input decks to `<out>/calculix/` and write `calculix_check.json` and the figure. A failed run leaves the earlier results untouched, and other files in `results/calculix/` are never removed; the previous version deleted every non-`.inp` file there. `--out DIR` writes somewhere other than the tracked `results/`.
 ## Limitations
 
 Assumed flight-cycle air temperatures and heat transfer coefficients; temperature-independent properties; estimated strain-life constants (Uniform Material Law); assumed K_IC, initial flaw and Monte Carlo input distributions; LEFM without notch plasticity or crack closure; non-axisymmetric features (holes, shaft bending) by analytical factors; no creep, shaft fit or blade attachment detail.

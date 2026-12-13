@@ -8,7 +8,7 @@ from typing import Optional
 import numpy as np
 
 from .fem import StructuralLoads, StructuralResult, solve_structural, solve_thermal
-from .geometry import DiscGeometry, Mesh, build_mesh
+from .geometry import DiscGeometry, Mesh, build_mesh, require, require_finite
 from .lifing import LCFResult, burst_speed_ratio, kirsch_hole_peak, lcf_life
 from .materials import TI64, Material
 
@@ -25,6 +25,15 @@ class OperatingPoint:
     @property
     def omega(self):
         return self.rpm * 2 * np.pi / 60
+
+    def validate(self):
+        """Speed, temperatures (degC), rim load and hole radius must be physical numbers."""
+        require_finite(self)
+        require(self.rpm >= 0, f"speed must be >= 0 rpm (got {self.rpm})")
+        for name in ("T_bore", "T_rim", "T_ref"):
+            require(getattr(self, name) > -273.15, f"{name} must be above absolute zero (-273.15 degC)")
+        require(self.p_rim >= 0, f"rim load p_rim must be >= 0 Pa (got {self.p_rim})")
+        require(self.r_hole > 0, f"web hole radius must be > 0 m (got {self.r_hole})")
 
 
 @dataclass(frozen=True)
@@ -92,6 +101,7 @@ def _section_average(mesh: Mesh, field_nodal: np.ndarray) -> float:
 
 def analyse(geom: DiscGeometry = DiscGeometry(), op: OperatingPoint = OperatingPoint(),
             mat: Material = TI64, ms: MeshSettings = MeshSettings()) -> CaseResult:
+    op.validate()
     mesh = build_mesh(geom, ms.h_coarse, ms.h_fine, ms.nz, ms.z_bias)
     fixed = {**{i: op.T_bore for i in mesh.bore_nodes}, **{i: op.T_rim for i in mesh.rim_nodes}}
     T = solve_thermal(mesh, mat.k, fixed)
